@@ -1,4 +1,4 @@
-/* 松江精密工業株式会社 自動機組み立てゲーム v0.3.0 — 3Dクリーンルーム作業台＆洗練工業UI */
+/* 松江精密工業株式会社 自動機組み立てゲーム v0.4.0 — 3Dクリーンルーム作業台＆全端末1画面UI */
 :root {
   color-scheme: dark;
   --bg-deep: #0b1118;
@@ -11,6 +11,7 @@
   --green: #22c55e;
   --amber: #f59e0b;
   --red: #ef4444;
+  --gold: #facc15;
   --text: #e6eef8;
   --muted: #93a7be;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -52,6 +53,9 @@ button, input, select {
 button {
   cursor: pointer;
   touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   border: 1px solid var(--line);
   background: var(--bg-elev);
   border-radius: 6px;
@@ -78,17 +82,17 @@ button:focus-visible, input:focus-visible {
   flex-shrink: 0;
 }
 
-/* コンソール筐体（100dvh + Safe Area 完全準拠） */
+/* コンソール筐体（iPhone・Android・Windows PC すべてで最適な縦横比＆100dvh完全収まり） */
 .console-shell {
-  width: min(100%, 960px);
+  width: min(100%, 500px);
   height: 100vh;
   height: 100dvh;
   margin: 0 auto;
   padding:
     max(4px, env(safe-area-inset-top, 0px))
-    max(7px, env(safe-area-inset-right, 0px))
-    max(6px, env(safe-area-inset-bottom, 0px))
-    max(7px, env(safe-area-inset-left, 0px));
+    max(6px, env(safe-area-inset-right, 0px))
+    max(5px, env(safe-area-inset-bottom, 0px))
+    max(6px, env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -96,23 +100,23 @@ button:focus-visible, input:focus-visible {
   overflow: hidden;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   .console-shell {
-    padding: 10px 18px 12px;
-    border-inline: 1px solid rgba(56, 189, 248, 0.18);
-    background: rgba(11, 17, 24, 0.9);
-    box-shadow: 0 0 42px rgba(0, 0, 0, 0.68);
+    padding: 8px 12px 10px;
+    border-inline: 1px solid rgba(56, 189, 248, 0.22);
+    background: rgba(11, 17, 24, 0.94);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.72);
   }
 }
 
-/* コンパクト1行トップバー（社名途切れゼロ） */
+/* コンパクト1行トップバー（360〜412pxで社名・部署名の省略記号ゼロ） */
 .topbar {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 4px 7px;
+  gap: 4px;
+  padding: 4px 6px;
   background: var(--bg-panel);
   border-radius: 7px;
   min-width: 0;
@@ -121,45 +125,46 @@ button:focus-visible, input:focus-visible {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .brand-line {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
 }
 
 .brand-company {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   color: #f8fafc;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .brand-sub {
-  font-size: 0.62rem;
+  font-size: 0.59rem;
   color: var(--cyan);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
 .version-pill {
   font-family: var(--mono);
-  font-size: 0.62rem;
-  padding: 2px 5px;
+  font-size: 0.59rem;
+  padding: 2px 4px;
   border-radius: 4px;
   background: rgba(56, 189, 248, 0.14);
   color: var(--cyan);
@@ -167,18 +172,19 @@ button:focus-visible, input:focus-visible {
 }
 
 .icon-btn {
-  width: 34px;
-  min-height: 34px;
+  width: 30px;
+  min-height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
+  flex-shrink: 0;
 }
 
 .chip-btn {
-  min-height: 34px;
-  padding: 3px 7px;
-  font-size: 0.7rem;
+  min-height: 30px;
+  padding: 2px 6px;
+  font-size: 0.66rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -188,6 +194,7 @@ button:focus-visible, input:focus-visible {
 
 .chip-btn[aria-pressed="true"] {
   border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.14);
   color: var(--amber);
 }
 
@@ -340,29 +347,27 @@ button:focus-visible, input:focus-visible {
   overscroll-behavior: contain;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 7px;
-  padding-bottom: 2px;
-}
-
-@media (min-width: 680px) {
-  .machine-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-  }
+  gap: 6px;
+  padding-bottom: 4px;
 }
 
 .machine-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 9px 10px;
+  gap: 4px;
+  padding: 7px 9px;
   background: var(--bg-panel);
   border-radius: 8px;
   min-width: 0;
 }
 
 .machine-card.unlocked {
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.machine-card.final-trial {
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: linear-gradient(135deg, #101924, #171f2e);
 }
 
 .machine-card.locked {
@@ -374,12 +379,19 @@ button:focus-visible, input:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.machine-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .mono-code {
   font-family: var(--mono);
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   color: var(--cyan);
   background: rgba(56, 189, 248, 0.12);
   padding: 2px 5px;
@@ -390,8 +402,8 @@ button:focus-visible, input:focus-visible {
 
 .badge-diff {
   font-family: var(--mono);
-  font-size: 0.6rem;
-  padding: 2px 6px;
+  font-size: 0.58rem;
+  padding: 2px 5px;
   border-radius: 4px;
   background: rgba(34, 197, 94, 0.14);
   color: var(--green);
@@ -400,42 +412,45 @@ button:focus-visible, input:focus-visible {
 }
 
 .badge-diff.prod { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+.badge-diff.hard { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+.badge-diff.final { background: rgba(250, 204, 21, 0.18); color: var(--gold); }
+.badge-diff.cleared { background: rgba(34, 197, 94, 0.22); color: #86efac; }
 .badge-diff.locked { background: rgba(148, 163, 184, 0.12); color: var(--muted); }
 
 .machine-card h2 {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   color: #f8fafc;
 }
 
 .machine-desc {
   margin: 0;
-  font-size: 0.69rem;
+  font-size: 0.65rem;
   color: var(--muted);
-  line-height: 1.3;
+  line-height: 1.28;
 }
 
 .machine-record {
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   color: #cbd5e1;
   background: var(--bg-deep);
   border-radius: 5px;
-  padding: 4px 7px;
+  padding: 3px 6px;
   display: flex;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .primary-btn {
-  min-height: 44px;
-  padding: 6px 10px;
+  min-height: 40px;
+  padding: 5px 9px;
   background: linear-gradient(180deg, #0ea5e9, #0284c7);
   border-color: #38bdf8;
   color: #04131d;
   font-weight: 800;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -555,7 +570,7 @@ button:focus-visible, input:focus-visible {
   color: #86efac;
 }
 
-/* ステージ作業エリア（背景トーン差で整理、枠線ノイズ最小化） */
+/* ステージ作業エリア（全端末で最下部ボタン完全固定・Canvas自動伸縮・中段安全スクロール） */
 .stage-workspace {
   flex: 1 1 0;
   min-height: 0;
@@ -566,8 +581,19 @@ button:focus-visible, input:focus-visible {
   padding: 6px;
   background: var(--bg-panel);
   border-radius: 8px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.step-controls {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .step-title-row {
@@ -580,7 +606,7 @@ button:focus-visible, input:focus-visible {
 
 .step-title-row h2 {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
@@ -589,7 +615,7 @@ button:focus-visible, input:focus-visible {
 
 .kpi-chip {
   font-family: var(--mono);
-  font-size: 0.67rem;
+  font-size: 0.65rem;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
@@ -603,12 +629,13 @@ button:focus-visible, input:focus-visible {
 .kpi-chip.warn { color: var(--amber); background: rgba(245, 158, 11, 0.14); }
 .kpi-chip.ng { color: var(--red); background: rgba(239, 68, 68, 0.16); }
 
-/* メインCanvas（WebGL 3D ワークベンチ＋透過2D計器HUDレイヤー） */
+/* メインCanvas（空き縦幅に応じて自動伸縮し、下ボタン見切れを完全防止） */
 .canvas-frame {
   position: relative;
   width: 100%;
-  height: clamp(132px, 25dvh, 235px);
-  flex: none;
+  flex: 1 1 140px;
+  min-height: 86px;
+  max-height: 240px;
   border: 1px solid rgba(56, 189, 248, 0.35);
   border-radius: 7px;
   overflow: hidden;
@@ -616,7 +643,9 @@ button:focus-visible, input:focus-visible {
 }
 
 .canvas-frame.compact {
-  height: clamp(120px, 22dvh, 188px);
+  flex: 1 1 124px;
+  min-height: 82px;
+  max-height: 196px;
 }
 
 .canvas-frame canvas {
@@ -627,6 +656,7 @@ button:focus-visible, input:focus-visible {
   height: 100%;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
   z-index: 2;
 }
 
@@ -1083,23 +1113,164 @@ button:focus-visible, input:focus-visible {
   gap: 1px;
 }
 
-/* 320px 極小幅＆縦短 iPhone Safari (390×664 / 375×560) 圧縮調整 */
-@media (max-width: 350px) {
-  .brand-sub { display: none; }
-  .mentor-bar { grid-template-columns: 44px minmax(0, 1fr); padding: 4px 6px; }
-  .mentor-portrait, .hikichi-svg { width: 44px; height: 44px; }
-  .mentor-speech { font-size: 0.66rem; }
-  .step-pill { font-size: 0.59rem; }
-  .unit-chip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .block-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tool-btn { font-size: 0.62rem; padding: 3px; }
+/* 工程2：コンパクト2行ボルトピッカー（径×長さ・スマホ縦画面圧迫ゼロ） */
+.bolt-picker {
+  display: grid;
+  gap: 4px;
+  padding: 5px 6px;
+  background: var(--bg-surface);
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
 }
 
-@media (max-height: 700px) {
-  .console-shell { gap: 4px; }
-  .mentor-bar { padding: 4px 7px; grid-template-columns: 44px minmax(0, 1fr); }
-  .mentor-portrait, .hikichi-svg { width: 44px; height: 44px; }
-  .canvas-frame { height: clamp(118px, 21dvh, 175px); }
-  .canvas-frame.compact { height: clamp(112px, 19dvh, 155px); }
-  .primary-btn { min-height: 40px; }
+.bolt-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
 }
+
+.bolt-row-label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bolt-btn-group {
+  display: grid;
+  gap: 3px;
+}
+
+.bolt-btn-group.cols-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.bolt-btn-group.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.bolt-btn {
+  min-height: 32px;
+  padding: 2px 1px;
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  background: #0d1622;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.bolt-btn.active {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: var(--gold);
+  color: #fef08a;
+}
+
+/* 工程3：ブロックゲージ「使用中（1回制限・タップで着脱）」状態 */
+.block-grid button.used {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: var(--green);
+  color: #86efac;
+}
+
+.block-grid button.used::after {
+  content: " 済";
+  font-size: 0.56rem;
+  color: #4ade80;
+}
+
+/* 最下部アクションボタン（全端末で最優先固定） */
+.footer-cta {
+  flex: none;
+  margin-top: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding-top: 1px;
+}
+
+/* STAGE 5 最終試練 卒業認定バナー */
+.grad-banner {
+  flex: none;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1.5px solid var(--gold);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(34, 197, 94, 0.14));
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+
+.grad-banner strong {
+  font-size: 0.8rem;
+  color: #fef08a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.grad-banner span {
+  font-size: 0.65rem;
+  color: #e2e8f0;
+}
+
+/* 結果画面ではヒキチ先輩の卒業労いセリフ等を3行まで表示 */
+.console-shell[data-screen="result"] .mentor-speech {
+  -webkit-line-clamp: 3;
+}
+
+/* 360〜385px Android端末で戻るボタン表示中も「松江精密工業 製造一課・組立係」を1行全表示 */
+@media (max-width: 385px) {
+  .topbar { gap: 3px; padding: 3px 4px; }
+  .icon-btn { width: 25px; min-height: 28px; }
+  .brand-company { font-size: 0.68rem; }
+  .brand-sub { font-size: 0.53rem; }
+  .version-pill { font-size: 0.54rem; padding: 2px 3px; }
+  .chip-btn { min-height: 28px; padding: 2px 4px; font-size: 0.61rem; gap: 2px; }
+}
+
+/* 320px 極小幅 調整（360〜412pxでは部署名も省略ゼロで全表示） */
+@media (max-width: 350px) {
+  .brand-sub { display: none; }
+  .mentor-bar { grid-template-columns: 40px minmax(0, 1fr); padding: 4px 5px; }
+  .mentor-portrait, .hikichi-svg { width: 40px; height: 40px; }
+  .mentor-speech { font-size: 0.64rem; }
+  .step-pill { font-size: 0.58rem; }
+  .unit-chip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .block-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tool-btn { font-size: 0.61rem; padding: 3px; min-height: 34px; }
+  .bolt-btn { font-size: 0.58rem; min-height: 29px; }
+}
+
+/* Android 縦短（360×640）・iPhone SE（320×568 / 375×667）・ノートPC低縦幅（1366×650）完全1画面収まり */
+@media (max-height: 700px) {
+  .console-shell { gap: 3px; padding-block: 3px; }
+  .topbar { padding: 3px 5px; }
+  .mentor-bar { padding: 3px 6px; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
+  .mentor-portrait, .hikichi-svg { width: 40px; height: 40px; }
+  .mentor-speech { font-size: 0.66rem; line-height: 1.24; }
+  .work-header { padding: 3px 6px; }
+  .step-pill { min-height: 23px; font-size: 0.6rem; }
+  .stage-workspace { padding: 5px; gap: 4px; }
+  .canvas-frame { min-height: 78px; max-height: 175px; }
+  .canvas-frame.compact { min-height: 74px; max-height: 150px; }
+  .sub-panel { padding: 5px 6px; gap: 4px; }
+  .sub-tab { min-height: 31px; font-size: 0.65rem; }
+  .tool-btn { min-height: 34px; font-size: 0.64rem; }
+  .unit-chip { min-height: 31px; font-size: 0.62rem; }
+  .nudge-row button, .blade-grid button, .block-grid button { min-height: 32px; font-size: 0.64rem; }
+  .bolt-btn { min-height: 29px; font-size: 0.61rem; }
+  .mini-guide { padding: 3px 6px; font-size: 0.64rem; }
+  .primary-btn { min-height: 36px; font-size: 0.74rem; padding: 4px 8px; }
+}
+
+@media (max-height: 600px) {
+  .mentor-speech { -webkit-line-clamp: 1; }
+  .canvas-frame { min-height: 66px; max-height: 130px; }
+  .canvas-frame.compact { min-height: 64px; max-height: 118px; }
+  .primary-btn { min-height: 34px; }
+}
+

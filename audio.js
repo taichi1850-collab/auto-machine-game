@@ -1,10 +1,11 @@
-// Web Audio API による工業系リアル寄り効果音（外部ファイル不要・ミュート対応）
+// Web Audio API による工業系リアル寄り効果音（v0.4.0・デフォルト消音・外部ファイル不要）
 
-export function createAudio(initialMuted = false) {
+export function createAudio(initialMuted = true) {
   let ctx = null;
   let muted = Boolean(initialMuted);
   let lastPolishAt = 0;
-  let lastWipeAt = 0;
+  let lastBrushAt = 0;
+  let lastAirAt = 0;
 
   function ensureContext() {
     if (muted) return null;
@@ -73,18 +74,45 @@ export function createAudio(initialMuted = false) {
     setMuted(next) {
       muted = Boolean(next);
     },
+    // 工程1：アルミ缶アイソゾール浸漬（チャポン＋微細気泡）
+    dipLiquid() {
+      noiseBurst(0.14, { freq: 950, q: 1.5, type: 'bandpass', gain: 0.065 });
+      tone(320, 0.11, { type: 'sine', gain: 0.06, endFreq: 180 });
+      tone(580, 0.08, { type: 'sine', gain: 0.04, endFreq: 840, delay: 0.06 });
+    },
+    // 工程1：液中ブラシ洗浄音
+    brushScrub() {
+      const now = performance.now();
+      if (now - lastBrushAt < 85) return;
+      lastBrushAt = now;
+      noiseBurst(0.085, { freq: 2100, q: 1.8, type: 'bandpass', gain: 0.055 });
+    },
+    // 工程1：エアガン乾燥（圧縮エアブロー）
+    airBlow() {
+      const now = performance.now();
+      if (now - lastAirAt < 90) return;
+      lastAirAt = now;
+      noiseBurst(0.13, { freq: 3800, q: 0.85, type: 'highpass', gain: 0.07 });
+    },
+    // 互換エイリアス
     spray() {
-      noiseBurst(0.18, { freq: 4200, q: 0.9, type: 'highpass', gain: 0.07 });
+      this.airBlow();
     },
     wipe() {
-      const now = performance.now();
-      if (now - lastWipeAt < 95) return;
-      lastWipeAt = now;
-      noiseBurst(0.075, { freq: 2400, q: 1.6, type: 'bandpass', gain: 0.05 });
+      this.brushScrub();
     },
     boltPlace() {
       tone(290, 0.07, { type: 'square', gain: 0.06, endFreq: 190 });
       tone(980, 0.05, { type: 'triangle', gain: 0.05, delay: 0.02 });
+    },
+    boltReject(reason = 'too_thick') {
+      if (reason === 'too_thin' || reason === 'too_short') {
+        tone(420, 0.06, { type: 'triangle', gain: 0.06, endFreq: 310 });
+        tone(340, 0.08, { type: 'triangle', gain: 0.05, endFreq: 240, delay: 0.055 });
+      } else {
+        tone(180, 0.12, { type: 'sawtooth', gain: 0.085, endFreq: 110 });
+        tone(140, 0.14, { type: 'square', gain: 0.065, delay: 0.08 });
+      }
     },
     boltTurnTick(torqueRatio = 0.5) {
       const f = 820 - Math.min(1, Math.max(0, torqueRatio)) * 460;

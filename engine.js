@@ -1,8 +1,10 @@
-// 純粋ゲームロジック（DOM非依存・単体テスト可能 / v0.2.0）
+// 純粋ゲームロジック（DOM非依存・単体テスト可能 / v0.4.0）
 import {
+  BLOCK_GAUGE_PIECES,
+  BOLT_DIAMETER_MM,
   EMBOSS_TARGET_COUNT,
   HEIGHT_TOLERANCE_MM,
-  MAX_PASS_DEFECT_COUNT,
+  MAX_PASS_DEFECT_RATE_PCT,
   REORDER_TIME_PENALTY_SEC,
   SHIFT_DEADLINE_MIN,
   SHIFT_REGULAR_END_MIN,
@@ -27,6 +29,7 @@ const roundTo = (v, digits = 3) => {
   const f = 10 ** digits;
   return Math.round(v * f) / f;
 };
+const toMicrons = mm => Math.round(Number(mm) * 1000);
 
 export function createSession(machineId, seed = 20261202, { timerEnabled = true } = {}) {
   const machine = MACHINE_MAP[machineId];
@@ -35,33 +38,41 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
   }
 
   const degrease = {
-    selectedTool: 'isosol', // 'isosol' | 'cloth'
     activePartIndex: 0,
     parts: machine.degreaseParts.map(p => ({
       id: p.id,
       name: p.name,
       material: p.material,
-      requiredStrokes: p.requiredStrokes,
-      sprayed: 0,     // 0..100 アイソゾール噴射量
-      cleanliness: 0  // 0..100 ウエス拭き上げ完了率
+      requiredBrushStrokes: p.requiredBrushStrokes || 5,
+      stage: 'dip',      // 'dip' | 'brush' | 'air' | 'done'
+      dipped: false,     // ①アルミ缶へ浸漬済か
+      brushProgress: 0,  // ②液中ブラシ洗浄 0..100
+      dryProgress: 0,    // ③エアガン乾燥 0..100
+      cleanliness: 0     // 総合脱脂率 0..100
     }))
   };
 
   const assembly = {
     activeUnitId: null,
-    selectedUnitId: null,
     wrongAttempts: 0,
+    wrongBoltAttempts: 0,
     units: machine.assemblyUnits.map(u => ({
       id: u.id,
       name: u.name,
       shortName: u.shortName,
       posIndex: u.posIndex,
       posLabel: u.posLabel,
+      boltDiameter: u.boltDiameter,
+      boltLength: u.boltLength,
       boltSpec: u.boltSpec,
       torqueSpec: u.torqueSpec,
       slotX: u.slotX,
       slotY: u.slotY,
       placed: false,
+      selectedDiameter: 'M4',
+      selectedLength: 8,
+      boltMatched: false,
+      lastBoltCheck: null, // null | 'match' | 'too_thick' | 'too_thin' | 'too_long' | 'too_short'
       bolted: false,
       torque: 0,
       torqueStatus: 'pending' // pending | optimal | under | over
@@ -75,7 +86,9 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
         currentHeightMm: machine.heightGap.initialHeightMm,
         minHeightMm: machine.heightGap.minHeightMm,
         maxHeightMm: machine.heightGap.maxHeightMm,
+        toleranceMm: machine.heightGap.toleranceMm || HEIGHT_TOLERANCE_MM,
         targetGapMm: machine.heightGap.targetGapMm,
+        availableBlocks: [...(machine.heightGap.blockPieces || BLOCK_GAUGE_PIECES)],
         selectedBlocks: [],
         blockVerified: false,
         pickVerified: false,
@@ -125,6 +138,10 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
     timerEnabled: Boolean(timerEnabled),
     timeLimitSec: machine.timeLimitSec || 300,
     regularSec: machine.regularSec || 180,
+    torqueOptimalMin: machine.torqueOptimalMin ?? TORQUE_OPTIMAL_MIN,
+    torqueOptimalMax: machine.torqueOptimalMax ?? TORQUE_OPTIMAL_MAX,
+    reorderPenaltySec: machine.reorderPenaltySec ?? REORDER_TIME_PENALTY_SEC,
+    maxPassDefectRatePct: machine.maxPassDefectRatePct ?? MAX_PASS_DEFECT_RATE_PCT,
     usedTimeSec: 0,
     timePenaltySec: 0,
     overtimeNotified: false,
@@ -230,7 +247,7 @@ export function tickWorkTime(session, deltaSec) {
   return { clock, justEnteredOvertime, justMissed };
 }
 
-export function applyTimePenalty(session, penaltySec = REORDER_TIME_PENALTY_SEC) {
+export function applyTimePenalty(session, penaltySec = session.reorderPenaltySec || REORDER_TIME_PENALTY_SEC) {
   const sec = Math.max(0, Number(penaltySec) || 0);
   session.timePenaltySec += sec;
   if (!session.timerEnabled) {
@@ -249,66 +266,98 @@ export function applyTimePenalty(session, penaltySec = REORDER_TIME_PENALTY_SEC)
 }
 
 // ============================================================
-// 工程1：パーツ入荷＆脱脂（2段階：アイソゾール噴射 → ウエス拭き上げ）
+// 工程1：アイソゾール脱脂（実務3段階：①アルミ缶浸漬 → ②液中ブラシ洗い → ③エアガン乾燥）
 // ============================================================
-export function sprayIsosol(session, partIndex, amount = 40) {
+function recomputePartCleanliness(part) {
+  if (!part.dipped) {
+    part.cleanliness = 0;
+    part.stage = 'dip';
+    return;
+  }
+  const score = 15 + part.brushProgress * 0.55 + part.dryProgress * 0.30;
+  part.cleanliness = part.dryProgress >= 100 ? 100 : roundTo(clamp(score, 0, 99.5), 1);
+  if (part.dryProgress >= 100) part.stage = 'done';
+  else if (part.brushProgress >= 100) part.stage = 'air';
+  else part.stage = 'brush';
+}
+
+export function dipPartInIsosol(session, partIndex) {
   const part = session.degrease.parts[partIndex];
   if (!part) return { ok: false, reason: 'invalid_part' };
-  const before = part.sprayed;
-  part.sprayed = roundTo(clamp(part.sprayed + clamp(Number(amount) || 35, 10, 100), 0, 100), 1);
-  if (part.sprayed >= 95) part.sprayed = 100;
+  const alreadyDipped = part.dipped;
+  part.dipped = true;
+  recomputePartCleanliness(part);
   return {
     ok: true,
-    sprayed: part.sprayed,
-    justSoaked: before < 100 && part.sprayed >= 100
+    alreadyDipped,
+    stage: part.stage,
+    cleanliness: part.cleanliness,
+    summary: evaluateDegrease(session)
   };
 }
 
-export function applyDegreaseStroke(session, partIndex, strokePower = 1, toolId = session.degrease.selectedTool) {
+export function applyBrushStroke(session, partIndex, strokePower = 1) {
   const part = session.degrease.parts[partIndex];
   if (!part) return { ok: false, reason: 'invalid_part' };
-
-  if (toolId === 'isosol') {
-    const res = sprayIsosol(session, partIndex, 34 * clamp(strokePower, 0.4, 2.0));
+  if (!part.dipped) {
     return {
-      ok: true,
-      action: 'spray',
-      sprayed: res.sprayed,
-      justSoaked: res.justSoaked,
+      ok: false,
+      reason: 'needs_dip',
+      stage: part.stage,
       cleanliness: part.cleanliness,
-      partDone: part.cleanliness >= 100,
       summary: evaluateDegrease(session)
     };
   }
+  const before = part.brushProgress;
+  // 3〜4往復の軽快なテンポで100%へ到達する係数
+  const gain = (100 / part.requiredBrushStrokes) * 1.15 * clamp(Number(strokePower) || 1, 0.35, 2.0);
+  part.brushProgress = roundTo(clamp(part.brushProgress + gain, 0, 100), 1);
+  if (part.brushProgress >= 97) part.brushProgress = 100;
+  recomputePartCleanliness(part);
+  return {
+    ok: true,
+    brushProgress: part.brushProgress,
+    justBrushed: before < 100 && part.brushProgress >= 100,
+    stage: part.stage,
+    cleanliness: part.cleanliness,
+    summary: evaluateDegrease(session)
+  };
+}
 
-  if (toolId === 'cloth') {
-    if (part.sprayed < 60) {
-      // 未噴射の乾拭きでは油膜がほぼ落ちず、最大22%頭打ち
-      const tiny = Math.min(3.5, (100 / part.requiredStrokes) * 0.2 * clamp(strokePower, 0.3, 2.0));
-      part.cleanliness = roundTo(Math.min(22, part.cleanliness + tiny), 1);
-      return {
-        ok: false,
-        reason: 'needs_spray',
-        needsSpray: true,
-        sprayed: part.sprayed,
-        cleanliness: part.cleanliness,
-        summary: evaluateDegrease(session)
-      };
-    }
-    const gain = (100 / part.requiredStrokes) * 1.15 * clamp(strokePower, 0.3, 2.2);
-    part.cleanliness = roundTo(clamp(part.cleanliness + gain, 0, 100), 1);
-    if (part.cleanliness >= 99) part.cleanliness = 100;
+export function applyAirBlow(session, partIndex, amount = 34) {
+  const part = session.degrease.parts[partIndex];
+  if (!part) return { ok: false, reason: 'invalid_part' };
+  if (!part.dipped) {
     return {
-      ok: true,
-      action: 'wipe',
-      sprayed: part.sprayed,
+      ok: false,
+      reason: 'needs_dip',
+      stage: part.stage,
       cleanliness: part.cleanliness,
-      partDone: part.cleanliness >= 100,
       summary: evaluateDegrease(session)
     };
   }
-
-  return { ok: false, reason: 'wrong_tool', cleanliness: part.cleanliness };
+  if (part.brushProgress < 100) {
+    return {
+      ok: false,
+      reason: 'needs_brush',
+      stage: part.stage,
+      cleanliness: part.cleanliness,
+      summary: evaluateDegrease(session)
+    };
+  }
+  const before = part.dryProgress;
+  part.dryProgress = roundTo(clamp(part.dryProgress + clamp(Number(amount) || 34, 6, 100), 0, 100), 1);
+  if (part.dryProgress >= 97) part.dryProgress = 100;
+  recomputePartCleanliness(part);
+  return {
+    ok: true,
+    dryProgress: part.dryProgress,
+    justDried: before < 100 && part.dryProgress >= 100,
+    partDone: part.stage === 'done',
+    stage: part.stage,
+    cleanliness: part.cleanliness,
+    summary: evaluateDegrease(session)
+  };
 }
 
 export function evaluateDegrease(session) {
@@ -319,13 +368,15 @@ export function evaluateDegrease(session) {
   const oilDefectRatePct = residualPct <= 2 ? 0 : roundTo(residualPct * 0.035, 3);
   return {
     rate,
-    allClean: parts.every(p => p.cleanliness >= 98),
+    allClean: parts.every(p => p.stage === 'done' && p.cleanliness >= 98),
+    doneCount: parts.filter(p => p.stage === 'done').length,
+    totalParts: parts.length,
     oilDefectRatePct
   };
 }
 
 // ============================================================
-// 工程2：設計図＆自動機組み立て（業界標準7ユニット＋順序検証＋トルク締結）
+// 工程2：設計図＆自動機組み立て（配置 → ボルト径×長さ選定 → PB六角レンチ本締め）
 // ============================================================
 export function nextExpectedUnit(session) {
   return session.assembly.units.find(u => !u.placed) || null;
@@ -337,7 +388,6 @@ export function placeAssemblyUnit(session, unitId, targetPosIndex = null) {
   if (unit.placed) return { ok: true, alreadyPlaced: true, unit };
 
   const expected = nextExpectedUnit(session);
-  // 設計図の取付順（POS-1→POS-2→…）および指定スロット一致チェック
   const wrongOrder = expected && expected.id !== unit.id;
   const wrongSlot = targetPosIndex !== null && Number(targetPosIndex) !== unit.posIndex;
   if (wrongOrder || wrongSlot) {
@@ -351,21 +401,91 @@ export function placeAssemblyUnit(session, unitId, targetPosIndex = null) {
   }
 
   unit.placed = true;
+  unit.lastBoltCheck = null;
   session.assembly.activeUnitId = unit.id;
   return { ok: true, unit };
 }
 
-export function evaluateTorque(torqueValue) {
+export function selectUnitBolt(session, unitId, diameter = null, length = null) {
+  const unit = session.assembly.units.find(u => u.id === unitId);
+  if (!unit) return { ok: false, reason: 'unknown_unit' };
+  if (diameter !== null && BOLT_DIAMETER_MM[diameter] !== undefined) {
+    unit.selectedDiameter = diameter;
+  }
+  if (length !== null && Number(length) > 0) {
+    unit.selectedLength = Number(length);
+  }
+  unit.lastBoltCheck = null;
+  return {
+    ok: true,
+    selectedDiameter: unit.selectedDiameter,
+    selectedLength: unit.selectedLength,
+    selectedSpec: `${unit.selectedDiameter}×${unit.selectedLength}`
+  };
+}
+
+export function checkBoltFit(selectedDiameter, selectedLength, requiredDiameter, requiredLength) {
+  const selD = BOLT_DIAMETER_MM[selectedDiameter] || 0;
+  const reqD = BOLT_DIAMETER_MM[requiredDiameter] || 0;
+  const selL = Number(selectedLength) || 0;
+  const reqL = Number(requiredLength) || 0;
+
+  if (selD > reqD) return { fit: false, reason: 'too_thick' };
+  if (selD < reqD) return { fit: false, reason: 'too_thin' };
+  if (selL > reqL) return { fit: false, reason: 'too_long' };
+  if (selL < reqL) return { fit: false, reason: 'too_short' };
+  return { fit: true, reason: 'match' };
+}
+
+export function validateUnitBolt(session, unitId) {
+  const unit = session.assembly.units.find(u => u.id === unitId);
+  if (!unit) return { ok: false, reason: 'unknown_unit' };
+  if (!unit.placed) return { ok: false, reason: 'not_placed' };
+
+  const fit = checkBoltFit(unit.selectedDiameter, unit.selectedLength, unit.boltDiameter, unit.boltLength);
+  unit.lastBoltCheck = fit.reason;
+  if (!fit.fit) {
+    session.assembly.wrongBoltAttempts += 1;
+    unit.boltMatched = false;
+    return {
+      ok: false,
+      reason: fit.reason,
+      selectedSpec: `${unit.selectedDiameter}×${unit.selectedLength}`,
+      requiredSpec: unit.boltSpec
+    };
+  }
+  unit.boltMatched = true;
+  return {
+    ok: true,
+    reason: 'match',
+    selectedSpec: `${unit.selectedDiameter}×${unit.selectedLength}`,
+    requiredSpec: unit.boltSpec
+  };
+}
+
+export function evaluateTorque(torqueValue, minOpt = TORQUE_OPTIMAL_MIN, maxOpt = TORQUE_OPTIMAL_MAX) {
   const t = clamp(Number(torqueValue) || 0, 0, 100);
-  if (t >= TORQUE_OPTIMAL_MIN && t <= TORQUE_OPTIMAL_MAX) return 'optimal';
-  return t < TORQUE_OPTIMAL_MIN ? 'under' : 'over';
+  if (t >= minOpt && t <= maxOpt) return 'optimal';
+  return t < minOpt ? 'under' : 'over';
 }
 
 export function tightenUnitBolt(session, unitId, torqueValue) {
   const unit = session.assembly.units.find(u => u.id === unitId);
   if (!unit) return { ok: false, reason: 'unknown_unit' };
   if (!unit.placed) return { ok: false, reason: 'not_placed' };
-  const status = evaluateTorque(torqueValue);
+
+  const boltCheck = validateUnitBolt(session, unitId);
+  if (!boltCheck.ok) {
+    return {
+      ok: false,
+      reason: boltCheck.reason,
+      selectedSpec: boltCheck.selectedSpec,
+      requiredSpec: boltCheck.requiredSpec,
+      summary: evaluateAssembly(session)
+    };
+  }
+
+  const status = evaluateTorque(torqueValue, session.torqueOptimalMin, session.torqueOptimalMax);
   unit.torque = roundTo(clamp(torqueValue, 0, 100), 1);
   unit.torqueStatus = status;
   unit.bolted = true;
@@ -380,16 +500,18 @@ export function tightenUnitBolt(session, unitId, torqueValue) {
 export function evaluateAssembly(session) {
   const units = session.assembly.units;
   const allPlaced = units.every(u => u.placed);
-  const allBolted = units.every(u => u.bolted);
+  const allBolted = units.every(u => u.bolted && u.boltMatched);
+  const completedCount = units.filter(u => u.placed && u.boltMatched && u.bolted && u.torqueStatus === 'optimal').length;
   const badTorqueCount = units.filter(u => u.bolted && u.torqueStatus !== 'optimal').length;
-  const unboltedCount = units.filter(u => !u.bolted).length;
+  const unboltedCount = units.filter(u => !u.bolted || !u.boltMatched).length;
   const assemblyDefectRatePct = roundTo(badTorqueCount * 0.42 + unboltedCount * 1.2, 3);
   return {
     allPlaced,
     allBolted,
-    allOptimal: allBolted && badTorqueCount === 0,
+    allOptimal: completedCount === units.length,
     placedCount: units.filter(u => u.placed).length,
-    boltedCount: units.filter(u => u.bolted).length,
+    boltedCount: units.filter(u => u.bolted && u.boltMatched).length,
+    completedCount,
     totalUnits: units.length,
     badTorqueCount,
     assemblyDefectRatePct
@@ -397,11 +519,11 @@ export function evaluateAssembly(session) {
 }
 
 // ============================================================
-// 工程3：精密高さ＆隙間出し（ブロックゲージ・ピック・シック）
+// 工程3：精密高さ＆隙間出し（ブロック各1回まで＆個別着脱・ピック・シック）
 // ============================================================
 export function evaluateBlockStack(selectedBlocks, targetHeightMm) {
-  const sumMicrons = selectedBlocks.reduce((acc, mm) => acc + Math.round(Number(mm) * 1000), 0);
-  const targetMicrons = Math.round(Number(targetHeightMm) * 1000);
+  const sumMicrons = selectedBlocks.reduce((acc, mm) => acc + toMicrons(mm), 0);
+  const targetMicrons = toMicrons(targetHeightMm);
   const sumMm = sumMicrons / 1000;
   const diffMm = (sumMicrons - targetMicrons) / 1000;
   return {
@@ -411,22 +533,77 @@ export function evaluateBlockStack(selectedBlocks, targetHeightMm) {
   };
 }
 
+export function findBlockGaugeSolution(blockPieces, targetHeightMm) {
+  const target = toMicrons(targetHeightMm);
+  const pieces = blockPieces.map(mm => ({ mm: Number(mm), um: toMicrons(mm) }));
+  let found = null;
+  function dfs(idx, rem, chosen) {
+    if (found) return;
+    if (rem === 0) {
+      found = [...chosen];
+      return;
+    }
+    if (idx >= pieces.length || rem < 0) return;
+    chosen.push(pieces[idx].mm);
+    dfs(idx + 1, rem - pieces[idx].um, chosen);
+    chosen.pop();
+    dfs(idx + 1, rem, chosen);
+  }
+  dfs(0, target, []);
+  return found;
+}
+
 export function setBlockGaugeStack(session, selectedBlocks) {
   const hg = session.heightGap;
   if (!hg) return { ok: false, reason: 'not_applicable' };
-  hg.selectedBlocks = selectedBlocks.map(Number);
+
+  const seen = new Set();
+  const normalized = [];
+  for (const val of selectedBlocks) {
+    const um = toMicrons(val);
+    if (seen.has(um)) {
+      return { ok: false, reason: 'duplicate_block', duplicateMm: um / 1000 };
+    }
+    seen.add(um);
+    normalized.push(um / 1000);
+  }
+
+  hg.selectedBlocks = normalized;
   const check = evaluateBlockStack(hg.selectedBlocks, hg.targetHeightMm);
   hg.blockVerified = check.matched;
+  if (!hg.blockVerified) hg.pickVerified = false;
   return { ok: true, ...check };
 }
 
-export function computeHeightError(currentHeightMm, targetHeightMm) {
-  const diffMicrons = Math.round(Number(currentHeightMm) * 1000) - Math.round(Number(targetHeightMm) * 1000);
+export function toggleBlockGauge(session, pieceMm) {
+  const hg = session.heightGap;
+  if (!hg) return { ok: false, reason: 'not_applicable' };
+  const targetUm = toMicrons(pieceMm);
+  const idx = hg.selectedBlocks.findIndex(b => toMicrons(b) === targetUm);
+  let action;
+  if (idx >= 0) {
+    hg.selectedBlocks.splice(idx, 1);
+    action = 'removed';
+  } else {
+    const valid = hg.availableBlocks.some(b => toMicrons(b) === targetUm);
+    if (!valid) return { ok: false, reason: 'invalid_block' };
+    hg.selectedBlocks.push(targetUm / 1000);
+    action = 'added';
+  }
+  const check = evaluateBlockStack(hg.selectedBlocks, hg.targetHeightMm);
+  hg.blockVerified = check.matched;
+  if (!hg.blockVerified) hg.pickVerified = false;
+  return { ok: true, action, selectedBlocks: [...hg.selectedBlocks], ...check };
+}
+
+export function computeHeightError(currentHeightMm, targetHeightMm, toleranceMm = HEIGHT_TOLERANCE_MM) {
+  const diffMicrons = toMicrons(currentHeightMm) - toMicrons(targetHeightMm);
   const errorMm = diffMicrons / 1000;
-  const tolMicrons = Math.round(HEIGHT_TOLERANCE_MM * 1000);
+  const tolMicrons = toMicrons(toleranceMm);
   return {
     errorMm: roundTo(errorMm, 3),
     absErrorMm: roundTo(Math.abs(errorMm), 3),
+    toleranceMm: roundTo(tolMicrons / 1000, 3),
     withinTolerance: Math.abs(diffMicrons) <= tolMicrons
   };
 }
@@ -435,7 +612,7 @@ export function setPickHeight(session, newHeightMm) {
   const hg = session.heightGap;
   if (!hg) return { ok: false, reason: 'not_applicable' };
   hg.currentHeightMm = roundTo(clamp(Number(newHeightMm), hg.minHeightMm, hg.maxHeightMm), 3);
-  const res = computeHeightError(hg.currentHeightMm, hg.targetHeightMm);
+  const res = computeHeightError(hg.currentHeightMm, hg.targetHeightMm, hg.toleranceMm);
   hg.pickVerified = hg.blockVerified && res.withinTolerance;
   return { ok: true, currentHeightMm: hg.currentHeightMm, ...res };
 }
@@ -447,8 +624,8 @@ export function adjustPickHeight(session, deltaMm) {
 }
 
 export function evaluateThicknessGauge(bladeMm, targetGapMm) {
-  const bMicrons = Math.round(Number(bladeMm) * 1000);
-  const tMicrons = Math.round(Number(targetGapMm) * 1000);
+  const bMicrons = toMicrons(bladeMm);
+  const tMicrons = toMicrons(targetGapMm);
   if (bMicrons === tMicrons) return { status: 'just', matched: true, bladeMm: bMicrons / 1000 };
   if (bMicrons > tMicrons) return { status: 'tight', matched: false, bladeMm: bMicrons / 1000 };
   return { status: 'loose', matched: false, bladeMm: bMicrons / 1000 };
@@ -469,12 +646,13 @@ export function evaluateHeightGap(session) {
   if (!hg) {
     return { applicable: false, passed: true, heightDefectRatePct: 0, gapDefectRatePct: 0 };
   }
-  const h = computeHeightError(hg.currentHeightMm, hg.targetHeightMm);
-  const excessMm = Math.max(0, h.absErrorMm - HEIGHT_TOLERANCE_MM);
+  const h = computeHeightError(hg.currentHeightMm, hg.targetHeightMm, hg.toleranceMm);
+  const excessMm = Math.max(0, h.absErrorMm - hg.toleranceMm);
   const heightDefectRatePct = h.withinTolerance ? 0 : roundTo(0.45 + excessMm * 28, 3);
   const gapDefectRatePct = hg.gapVerified ? 0 : 0.65;
   return {
     applicable: true,
+    toleranceMm: hg.toleranceMm,
     blockVerified: hg.blockVerified,
     pickWithinTolerance: h.withinTolerance,
     errorMm: h.errorMm,
@@ -520,7 +698,7 @@ export function checkMicroscopeTap(session, tapX, tapY) {
 }
 
 // ============================================================
-// 工程5：原因調査＆精密研磨（表面粗さ＆削りすぎ公差オーバー＋納期-20秒）
+// 工程5：原因調査＆精密研磨（表面粗さ＆削りすぎ公差オーバー＋納期ペナルティ）
 // ============================================================
 export function selectCauseForDefect(session, defectId, candidatePartId) {
   const machine = MACHINE_MAP[session.machineId];
@@ -559,7 +737,8 @@ export function applyPolishStroke(session, spotId, toolId, intensity = 1) {
   if (spot.wearUm > spot.maxWearUm) {
     spot.status = 'overcut';
     session.polish.reOrderCount += 1;
-    const penalty = applyTimePenalty(session, REORDER_TIME_PENALTY_SEC);
+    const penaltySec = session.reorderPenaltySec || REORDER_TIME_PENALTY_SEC;
+    const penalty = applyTimePenalty(session, penaltySec);
     return {
       ok: true,
       status: 'overcut',
@@ -567,7 +746,7 @@ export function applyPolishStroke(session, spotId, toolId, intensity = 1) {
       wearUm: spot.wearUm,
       maxWearUm: spot.maxWearUm,
       reOrderCount: session.polish.reOrderCount,
-      timePenaltySec: REORDER_TIME_PENALTY_SEC,
+      timePenaltySec: penaltySec,
       clock: penalty.clock,
       justMissed: penalty.justMissed
     };
@@ -634,29 +813,30 @@ export function evaluatePolishing(session) {
 }
 
 // ============================================================
-// 工程6：10,000個エンボス梱包シミュレーション＆1.00%以下合格判定
+// 工程6：10,000個エンボス梱包シミュレーション＆号機別合格判定
 // ============================================================
-export function evaluateEmbossPass(defectCount, totalCount = EMBOSS_TARGET_COUNT) {
+export function evaluateEmbossPass(defectCount, totalCount = EMBOSS_TARGET_COUNT, maxPassRatePct = MAX_PASS_DEFECT_RATE_PCT) {
   const count = Math.max(0, Math.round(Number(defectCount) || 0));
   const total = Math.max(1, Math.round(Number(totalCount) || EMBOSS_TARGET_COUNT));
+  const limitPct = Math.max(0.01, Number(maxPassRatePct) || MAX_PASS_DEFECT_RATE_PCT);
   const ratePct = roundTo((count / total) * 100, 2);
-  const maxAllowed = total === EMBOSS_TARGET_COUNT
-    ? MAX_PASS_DEFECT_COUNT
-    : Math.floor(total * 0.01);
+  const maxAllowed = Math.floor(total * (limitPct / 100) + 1e-9);
   return {
     total,
     defectCount: count,
     defectRatePct: ratePct,
+    maxPassDefectRatePct: roundTo(limitPct, 2),
     maxAllowedDefects: maxAllowed,
     passed: count <= maxAllowed
   };
 }
 
-export function computeRank(defectRatePct, elapsedSec, reOrderCount = 0, onTimeBonus = false) {
-  if (defectRatePct > 1.0) return 'NG';
-  if (defectRatePct <= 0.25 && reOrderCount === 0 && (onTimeBonus || elapsedSec <= 300)) return 'S';
-  if (defectRatePct <= 0.50 && reOrderCount <= 1) return 'A';
-  if (defectRatePct <= 0.80) return 'B';
+export function computeRank(defectRatePct, elapsedSec, reOrderCount = 0, onTimeBonus = false, maxPassRatePct = MAX_PASS_DEFECT_RATE_PCT) {
+  if (defectRatePct > maxPassRatePct + 1e-9) return 'NG';
+  const ratio = defectRatePct / Math.max(0.1, maxPassRatePct);
+  if (ratio <= 0.35 && reOrderCount === 0 && (onTimeBonus || elapsedSec <= 300)) return 'S';
+  if (ratio <= 0.55 && reOrderCount <= 1) return 'A';
+  if (ratio <= 0.80) return 'B';
   return 'C';
 }
 
@@ -671,7 +851,7 @@ export function calculateDefectProfile(session) {
     items.push({
       id: 'oil',
       stepId: 'degrease',
-      label: '防錆油の拭き残し（油シミ不良）',
+      label: '防錆油・アイソゾール残留（脱脂不良）',
       ratePct: deg.oilDefectRatePct
     });
   }
@@ -687,7 +867,7 @@ export function calculateDefectProfile(session) {
     items.push({
       id: 'height',
       stepId: 'height_gap',
-      label: 'ピック基準高さ公差外れ（±0.010mm超過）',
+      label: `ピック基準高さ公差外れ（±${hg.toleranceMm.toFixed(3)}mm超過）`,
       ratePct: hg.heightDefectRatePct
     });
   }
@@ -725,6 +905,7 @@ export function calculateDefectProfile(session) {
 }
 
 export function simulateEmbossRun(session, totalCount = EMBOSS_TARGET_COUNT, seed = session.seed) {
+  const machine = MACHINE_MAP[session.machineId];
   const profile = calculateDefectProfile(session);
   const clock = evaluateShiftClock(session);
   const rng = mulberry32((seed ^ (session.polish.reOrderCount * 9973) ^ Math.round(profile.totalRatePct * 1000)) >>> 0);
@@ -757,16 +938,27 @@ export function simulateEmbossRun(session, totalCount = EMBOSS_TARGET_COUNT, see
     });
   }
 
-  const verdict = evaluateEmbossPass(defectCount, totalCount);
+  const maxPassRatePct = session.maxPassDefectRatePct || MAX_PASS_DEFECT_RATE_PCT;
+  const verdict = evaluateEmbossPass(defectCount, totalCount, maxPassRatePct);
   const onTimeBonus = verdict.passed && clock.enabled && clock.status === 'regular';
-  const rank = computeRank(verdict.defectRatePct, session.elapsedSec, session.polish.reOrderCount, onTimeBonus);
+  const rank = computeRank(verdict.defectRatePct, session.elapsedSec, session.polish.reOrderCount, onTimeBonus, maxPassRatePct);
   const returnStepIds = [...new Set(breakdown.filter(b => b.stepId && b.count > 0).map(b => b.stepId))];
+  const isFinalTrial = Boolean(machine?.isFinalTrial);
+  const graduated = isFinalTrial && verdict.passed;
+  const masterTitle = graduated && onTimeBonus && verdict.defectRatePct <= 0.50
+    ? '特級職人'
+    : graduated
+      ? '一人前エンジニア'
+      : null;
 
   const result = {
     ...verdict,
     goodCount: totalCount - verdict.defectCount,
     rank,
     onTimeBonus,
+    isFinalTrial,
+    graduated,
+    masterTitle,
     overtimeMinutes: clock.overtimeMinutes,
     shiftClockText: clock.clockText,
     shiftStatus: clock.status,
