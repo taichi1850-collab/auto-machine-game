@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1118">
+  <title>自動機組み立てゲーム | 松江精密工業株式会社</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1118' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Cpath d='M16 16l5-5' stroke='%2322c55e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="console-shell" data-screen="title">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btnBackTitle" class="icon-btn" type="button" hidden aria-label="号機選択へ戻る"></button>
+        <div class="brand-block">
+          <span class="brand-company" id="brandCompany">松江精密工業株式会社</span>
+          <span class="brand-sub" id="brandSub">コネクタ事業本部 製造一課 自動機組み立て係</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="version-pill" id="versionPill">v0.1.0</span>
+        <button id="btnReference" class="chip-btn" type="button" aria-haspopup="dialog">工具図鑑</button>
+        <button id="btnMute" class="chip-btn" type="button" aria-pressed="false">音 ON</button>
+      </div>
+    </header>
+
+    <section class="mentor-bar" id="mentorBar" aria-live="polite" data-mood="neutral">
+      <div class="mentor-portrait" id="mentorPortrait"></div>
+      <div class="mentor-body">
+        <div class="mentor-head">
+          <strong id="mentorName">ヒキチ先輩</strong>
+          <span class="mentor-role" id="mentorRole">製造一課 指導係</span>
+        </div>
+        <p class="mentor-speech" id="mentorSpeech"></p>
+      </div>
+    </section>
+
+    <!-- タイトル＆号機選択画面 -->
+    <main id="screenTitle" class="screen screen-title">
+      <div class="title-hero">
+        <div class="hero-eyebrow">MATSUE PRECISION / AUTO-MACHINE ASSEMBLY</div>
+        <h1>自動機組み立てゲーム</h1>
+        <p class="hero-meta" id="protagonistMeta">新入社員1年目（18歳・高卒） / 目標：10,000個エンボス梱包 不良率 1.00%以下</p>
+      </div>
+      <div class="machine-grid" id="machineGrid" aria-label="号機一覧"></div>
+    </main>
+
+    <!-- 作業画面（全工程） -->
+    <main id="screenWork" class="screen screen-work" hidden>
+      <div class="work-header">
+        <div class="work-machine-info">
+          <span class="mono-code" id="workMachineCode">MF-175-01</span>
+          <strong id="workMachineName">MINIFLEX 175-ST 1号機</strong>
+        </div>
+        <span class="mono-timer" id="workTimer">00:00</span>
+      </div>
+      <nav class="step-rail" id="stepRail" aria-label="作業工程"></nav>
+      <section class="stage-workspace" id="stageWorkspace"></section>
+    </main>
+
+    <!-- 最終出荷判定結果画面 -->
+    <main id="screenResult" class="screen screen-result" hidden>
+      <div class="result-card" id="resultCard"></div>
+    </main>
+  </div>
+
+  <!-- 工具・測定具リファレンス（ミニ図鑑） -->
+  <dialog id="refModal" class="ref-dialog" aria-labelledby="refTitle">
+    <header class="ref-header">
+      <div>
+        <span class="hero-eyebrow">WORKSHOP REFERENCE</span>
+        <h2 id="refTitle">工具・測定具リファレンス（全14種）</h2>
+      </div>
+      <button id="btnCloseRef" class="chip-btn" type="button">閉じる</button>
+    </header>
+    <div class="ref-list" id="refList"></div>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
