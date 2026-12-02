@@ -76,6 +76,7 @@ const ICONS = {
   vat: '<path d="M4 9h16l-1.5 10h-13L4 9Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 13c2-1 4 1 6 0s4 1 6 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 3v6M9.5 6.5L12 9l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   brush: '<path d="M4 15h11v4H4zM7 15v-3h5v3M12 12l7-7 2 2-7 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 19v2M9.5 19v2M13 19v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
   airgun: '<path d="M3 9h10v4H3zM9 13l2 7h3l-1-7M13 10h6M19 8l3-1M19 10h3M19 12l3 1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  camera: '<rect x="3" y="6" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 6l1.2-2h5.6L16 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
   award: '<circle cx="12" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 14l-1.5 7 5-2.5L17 21l-1.5-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'
 };
 
@@ -1656,12 +1657,15 @@ export function drawMicroscopeHud(canvas, machine, inspect, nowMs = 0) {
   ctx.stroke();
 }
 
-export function drawPolishHud(canvas, spot, overcutFlash = 0) {
+export function drawPolishHud(canvas, spot, overcutFlash = 0, tool = null) {
   const { ctx, width, height } = fitCanvas(canvas);
   ctx.clearRect(0, 0, width, height);
 
   const raCol = spot.status === 'mirror_ok' ? '#22c55e' : spot.status === 'overcut' ? '#ef4444' : '#e2e8f0';
-  drawHudPill(ctx, 8, 17, `Ra ${spot.currentRa.toFixed(2)}um -> <= ${spot.targetRa.toFixed(2)}um`, raCol);
+  drawHudPill(ctx, 8, 17, `${spot.name} | Ra ${spot.currentRa.toFixed(2)} -> ${spot.targetRa.toFixed(2)}`, raCol);
+  const modeLabel = tool?.id === 'bench_grinder' ? '両頭グラインダー (緑バフ)' : '精密バイス固定';
+  const modeCol = tool?.id === 'bench_grinder' ? '#4ade80' : '#38bdf8';
+  drawHudPill(ctx, width - 8, 17, modeLabel, modeCol, '700 9px system-ui, sans-serif', 'right');
 
   const barX = 12;
   const barY = height - 16;
@@ -1693,6 +1697,182 @@ export function drawPolishHud(canvas, spot, overcutFlash = 0) {
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, width - 4, height - 4);
   }
+}
+
+function drawVisionOverlayCore(ctx, width, height, vision, visionEval, samplePreviewMode = 'live', nowMs = 0) {
+  // 光学フィードバック（暗すぎ / 白飛び / ピントボケ）
+  if (visionEval.lightStatus === 'dark') {
+    const darkness = Math.min(0.72, 0.25 + ((vision.lightMin - vision.lightLevel) / Math.max(1, vision.lightMin)) * 0.5);
+    ctx.fillStyle = `rgba(2, 6, 12, ${darkness.toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  } else if (visionEval.lightStatus === 'overexposed') {
+    const glare = Math.min(0.68, 0.2 + ((vision.lightLevel - vision.lightMax) / 30) * 0.5);
+    ctx.fillStyle = `rgba(255, 253, 240, ${glare.toFixed(2)})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  if (visionEval.focusStatus !== 'ok') {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    for (let y = 0; y < height; y += 5) {
+      ctx.fillRect(0, y, width, 2);
+    }
+  }
+
+  // 工業用カメラ照準グリッド＆ROI検査枠
+  const roiAreaTop = 26;
+  const roiAreaBot = height - 36;
+  const roiCy = (roiAreaTop + roiAreaBot) / 2;
+  const targetX = width * (0.24 + (vision.targetRoi / 100) * 0.52);
+  const roiX = width * (0.24 + (vision.roiOffset / 100) * 0.52);
+  const roiW = Math.min(136, width * 0.36);
+  const roiH = Math.max(30, (roiAreaBot - roiAreaTop) * 0.72);
+
+  // 基準ターゲット中心線（端子列基準）
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(targetX, roiAreaTop);
+  ctx.lineTo(targetX, roiAreaBot);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 可動ROIウィンドウ枠
+  const rx = roiX - roiW / 2;
+  const ry = roiCy - roiH / 2;
+  const roiCol = visionEval.roiAligned ? '#22c55e' : '#f59e0b';
+  ctx.fillStyle = visionEval.roiAligned ? 'rgba(34, 197, 94, 0.1)' : 'rgba(245, 158, 11, 0.1)';
+  ctx.fillRect(rx, ry, roiW, roiH);
+  ctx.strokeStyle = roiCol;
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(rx, ry, roiW, roiH);
+
+  // ROI四隅コーナーブラケット
+  const bLen = 8;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry + bLen); ctx.lineTo(rx, ry); ctx.lineTo(rx + bLen, ry);
+  ctx.moveTo(rx + roiW - bLen, ry); ctx.lineTo(rx + roiW, ry); ctx.lineTo(rx + roiW, ry + bLen);
+  ctx.moveTo(rx, ry + roiH - bLen); ctx.lineTo(rx, ry + roiH); ctx.lineTo(rx + bLen, ry + roiH);
+  ctx.moveTo(rx + roiW - bLen, ry + roiH); ctx.lineTo(rx + roiW, ry + roiH); ctx.lineTo(rx + roiW, ry + roiH - bLen);
+  ctx.stroke();
+
+  // 不良限度見本表示時の浮き端子ハイライト
+  if (samplePreviewMode === 'bad') {
+    const pulse = 0.65 + Math.sin(nowMs * 0.012) * 0.35;
+    ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(targetX, roiCy, 14, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 上部ステータスHUDピル
+  const camTag = samplePreviewMode === 'good'
+    ? 'CAM-01 [見本:良品]'
+    : samplePreviewMode === 'bad'
+      ? 'CAM-01 [見本:不良浮き]'
+      : 'CAM-01 GAP MONITOR';
+  const camCol = samplePreviewMode === 'bad' ? '#fca5a5' : samplePreviewMode === 'good' ? '#86efac' : '#38bdf8';
+  drawHudPill(ctx, 8, 17, camTag, camCol);
+
+  const optText = visionEval.lightStatus === 'dark'
+    ? `L:${vision.lightLevel}% 暗`
+    : visionEval.lightStatus === 'overexposed'
+      ? `L:${vision.lightLevel}% 白飛`
+      : visionEval.focusStatus !== 'ok'
+        ? `F:${vision.focusLevel}% ボケ`
+        : `L:${vision.lightLevel}% F:${vision.focusLevel}% OK`;
+  const optCol = visionEval.opticsVerified ? '#22c55e' : '#f59e0b';
+  drawHudPill(ctx, width - 8, 17, optText, optCol, '700 9px ui-monospace, monospace', 'right');
+
+  // 下部：エッジ輝度＆しきい値バーグラフ
+  const barX = 12;
+  const barY = height - 15;
+  const barW = width - 24;
+  const barH = 9;
+  ctx.fillStyle = 'rgba(7, 13, 21, 0.86)';
+  ctx.beginPath();
+  ctx.roundRect(barX - 4, barY - 15, barW + 8, barH + 18, 5);
+  ctx.fill();
+
+  ctx.fillStyle = '#091019';
+  ctx.fillRect(barX, barY, barW, barH);
+
+  // 適正しきい値ゾーン（緑）
+  const optStart = barX + barW * (vision.thresholdMin / 100);
+  const optW = barW * ((vision.thresholdMax - vision.thresholdMin) / 100);
+  ctx.fillStyle = 'rgba(34, 197, 94, 0.38)';
+  ctx.fillRect(optStart, barY + 1, optW, barH - 2);
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(optStart, barY + 1, optW, barH - 2);
+
+  // 不良見本信号(赤)と良品信号(青)の目安マーカー
+  const badSigX = barX + barW * (Math.max(8, vision.thresholdMin - 12) / 100);
+  const goodSigX = barX + barW * (Math.min(92, vision.thresholdMax + 12) / 100);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(badSigX - 1.5, barY + 1, 3, barH - 2);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(goodSigX - 1.5, barY + 1, 3, barH - 2);
+
+  // 現在のしきい値カーソル
+  const thrX = barX + barW * (vision.threshold / 100);
+  ctx.fillStyle = visionEval.thresholdStatus === 'optimal' ? '#22c55e' : '#f59e0b';
+  ctx.fillRect(thrX - 2, barY - 2, 4, barH + 4);
+
+  ctx.font = '700 8.8px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(`ROI:${vision.roiOffset}  THR:${vision.threshold}`, barX, barY - 3);
+
+  ctx.textAlign = 'right';
+  const thrLabel = visionEval.thresholdStatus === 'optimal'
+    ? 'しきい値:適正 OK'
+    : visionEval.thresholdStatus === 'loose'
+      ? '甘すぎ(不良見逃し)'
+      : '厳しすぎ(良品過検出)';
+  ctx.fillStyle = visionEval.thresholdStatus === 'optimal' ? '#22c55e' : '#f59e0b';
+  ctx.fillText(thrLabel, barX + barW, barY - 3);
+}
+
+export function drawVisionHud(canvas, vision, visionEval, samplePreviewMode = 'live', nowMs = 0) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+  drawVisionOverlayCore(ctx, width, height, vision, visionEval, samplePreviewMode, nowMs);
+}
+
+export function drawVisionCanvas(canvas, vision, visionEval, samplePreviewMode = 'live', nowMs = 0) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  drawBlueprintGrid(ctx, width, height, 18);
+
+  // 2Dフォールバック用：拡大FPCコネクタハウジング＋金メッキ11本端子列
+  const hx = width * 0.14;
+  const hw = width * 0.72;
+  const hy = height * 0.25;
+  const hh = height * 0.16;
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.4;
+  ctx.fillRect(hx, hy, hw, hh);
+  ctx.strokeRect(hx, hy, hw, hh);
+
+  const count = 11;
+  const span = hw * 0.86;
+  const startX = width * 0.5 - span / 2;
+  for (let i = 0; i < count; i++) {
+    const lx = startX + (span * i) / (count - 1);
+    const isDefectLead = samplePreviewMode === 'bad' && i === 5;
+    const ly = hy + hh + (isDefectLead ? -4 : 0);
+    const lh = height * 0.28;
+    ctx.fillStyle = isDefectLead ? '#fca5a5' : '#facc15';
+    ctx.fillRect(lx - 4, ly, 8, lh);
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(lx - 4, ly, 8, lh);
+  }
+
+  drawVisionOverlayCore(ctx, width, height, vision, visionEval, samplePreviewMode, nowMs);
 }
 
 export function drawEmbossHud(canvas, progressCount, targetCount, defectCount, maxPassRatePct = 1.0) {

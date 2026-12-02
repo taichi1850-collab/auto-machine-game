@@ -42,6 +42,7 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
     parts: machine.degreaseParts.map(p => ({
       id: p.id,
       name: p.name,
+      shortName: p.shortName || p.name,
       material: p.material,
       requiredBrushStrokes: p.requiredBrushStrokes || 5,
       stage: 'dip',      // 'dip' | 'brush' | 'air' | 'done'
@@ -117,6 +118,8 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
       id: s.id,
       defectId: s.defectId,
       name: s.name,
+      shortName: s.shortName || s.name,
+      partShape: s.partShape || 'guide',
       symptom: s.symptom,
       tags: [...s.tags],
       initialRa: s.initialRa,
@@ -129,6 +132,28 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
       status: 'rough' // rough | polishing | mirror_ok | overcut
     }))
   };
+
+  const vision = machine.vision
+    ? {
+        activeTab: 'optics', // 'optics' | 'roi' | 'sample'
+        lightLevel: machine.vision.initialLight,
+        lightMin: machine.vision.lightMin,
+        lightMax: machine.vision.lightMax,
+        focusLevel: machine.vision.initialFocus,
+        focusMin: machine.vision.focusMin,
+        focusMax: machine.vision.focusMax,
+        roiOffset: machine.vision.initialRoi,
+        targetRoi: machine.vision.targetRoi,
+        roiTol: machine.vision.roiTol,
+        threshold: machine.vision.initialThreshold,
+        thresholdMin: machine.vision.thresholdMin,
+        thresholdMax: machine.vision.thresholdMax,
+        specLabel: machine.vision.specLabel,
+        sampleTested: false,
+        sampleVerified: false,
+        lastSampleResult: null
+      }
+    : null;
 
   return {
     machineId: machine.id,
@@ -153,6 +178,7 @@ export function createSession(machineId, seed = 20261202, { timerEnabled = true 
     heightGap,
     inspect,
     polish,
+    vision,
     lastEmbossResult: null
   };
 }
@@ -813,7 +839,137 @@ export function evaluatePolishing(session) {
 }
 
 // ============================================================
-// 工程6：10,000個エンボス梱包シミュレーション＆号機別合格判定
+// 工程6：画像検査（ギャップカメラ）ティーチング＆限度見本判定確認
+// ============================================================
+export function evaluateVision(session) {
+  const v = session.vision;
+  if (!v) {
+    return {
+      applicable: false,
+      passed: true,
+      lightStatus: 'ok',
+      focusStatus: 'ok',
+      opticsVerified: true,
+      roiAligned: true,
+      thresholdStatus: 'optimal',
+      roiVerified: true,
+      sampleVerified: true,
+      statusLabel: '対象外',
+      visionDefectRatePct: 0,
+      defectLabel: null
+    };
+  }
+
+  const lightStatus = v.lightLevel < v.lightMin
+    ? 'dark'
+    : v.lightLevel > v.lightMax
+      ? 'overexposed'
+      : 'ok';
+  const focusStatus = v.focusLevel >= v.focusMin && v.focusLevel <= v.focusMax ? 'ok' : 'blur';
+  const opticsVerified = lightStatus === 'ok' && focusStatus === 'ok';
+  const roiAligned = Math.abs(v.roiOffset - v.targetRoi) <= v.roiTol;
+  const thresholdStatus = v.threshold < v.thresholdMin
+    ? 'loose'
+    : v.threshold > v.thresholdMax
+      ? 'strict'
+      : 'optimal';
+  const roiVerified = roiAligned && thresholdStatus === 'optimal';
+  const passed = opticsVerified && roiVerified && v.sampleVerified;
+
+  let visionDefectRatePct = 0;
+  let defectLabel = null;
+  let statusLabel = 'OK';
+
+  if (!passed) {
+    if (!opticsVerified || !roiAligned) {
+      visionDefectRatePct = 1.1;
+      defectLabel = '画像検査未調整（照明・ピント・ROIズレ）';
+      statusLabel = '未調整';
+    } else if (thresholdStatus === 'strict') {
+      visionDefectRatePct = 1.35;
+      defectLabel = '画像検査しきい値厳しすぎ（過検出・擬似不良）';
+      statusLabel = '過検出注意';
+    } else if (thresholdStatus === 'loose') {
+      visionDefectRatePct = 1.5;
+      defectLabel = '画像検査しきい値甘すぎ（不良見逃し流出）';
+      statusLabel = '見逃し注意';
+    } else if (!v.sampleVerified) {
+      visionDefectRatePct = 0.35;
+      defectLabel = '画像検査 限度見本テスト未実施';
+      statusLabel = '見本未確認';
+    }
+  }
+
+  return {
+    applicable: true,
+    passed,
+    lightStatus,
+    focusStatus,
+    opticsVerified,
+    roiAligned,
+    thresholdStatus,
+    roiVerified,
+    sampleVerified: v.sampleVerified,
+    statusLabel,
+    visionDefectRatePct,
+    defectLabel
+  };
+}
+
+export function setVisionOptics(session, lightLevel = null, focusLevel = null) {
+  const v = session.vision;
+  if (!v) return { ok: false, reason: 'not_applicable' };
+  if (lightLevel !== null) v.lightLevel = roundTo(clamp(Number(lightLevel), 0, 100), 0);
+  if (focusLevel !== null) v.focusLevel = roundTo(clamp(Number(focusLevel), 0, 100), 0);
+  // 設定変更時は見本テスト再確認を促す
+  v.sampleVerified = false;
+  v.lastSampleResult = null;
+  return { ok: true, ...evaluateVision(session) };
+}
+
+export function setVisionRoiThreshold(session, roiOffset = null, threshold = null) {
+  const v = session.vision;
+  if (!v) return { ok: false, reason: 'not_applicable' };
+  if (roiOffset !== null) v.roiOffset = roundTo(clamp(Number(roiOffset), 0, 100), 0);
+  if (threshold !== null) v.threshold = roundTo(clamp(Number(threshold), 0, 100), 0);
+  v.sampleVerified = false;
+  v.lastSampleResult = null;
+  return { ok: true, ...evaluateVision(session) };
+}
+
+export function runVisionSampleTest(session) {
+  const v = session.vision;
+  if (!v) return { ok: false, reason: 'not_applicable' };
+  const ev = evaluateVision(session);
+  v.sampleTested = true;
+
+  let res;
+  if (!ev.opticsVerified) {
+    const reason = ev.lightStatus === 'dark'
+      ? 'too_dark'
+      : ev.lightStatus === 'overexposed'
+        ? 'overexposed'
+        : 'blur';
+    res = { passed: false, okPassed: false, ngRejected: false, reason };
+  } else if (!ev.roiAligned) {
+    res = { passed: false, okPassed: true, ngRejected: false, reason: 'roi_off' };
+  } else if (ev.thresholdStatus === 'loose') {
+    // 甘すぎ：良品はOKだが不良見本も見逃してOK（流出）にしてしまう
+    res = { passed: false, okPassed: true, ngRejected: false, reason: 'threshold_loose' };
+  } else if (ev.thresholdStatus === 'strict') {
+    // 厳しすぎ：不良は弾くが良品見本までNG（過検出）で弾いてしまう
+    res = { passed: false, okPassed: false, ngRejected: true, reason: 'threshold_strict' };
+  } else {
+    res = { passed: true, okPassed: true, ngRejected: true, reason: 'pass' };
+  }
+
+  v.sampleVerified = res.passed;
+  v.lastSampleResult = res;
+  return { ok: true, ...res, summary: evaluateVision(session) };
+}
+
+// ============================================================
+// 工程7：10,000個エンボス梱包シミュレーション＆号機別合格判定
 // ============================================================
 export function evaluateEmbossPass(defectCount, totalCount = EMBOSS_TARGET_COUNT, maxPassRatePct = MAX_PASS_DEFECT_RATE_PCT) {
   const count = Math.max(0, Math.round(Number(defectCount) || 0));
@@ -845,6 +1001,7 @@ export function calculateDefectProfile(session) {
   const asm = evaluateAssembly(session);
   const hg = evaluateHeightGap(session);
   const pol = evaluatePolishing(session);
+  const vis = evaluateVision(session);
 
   const items = [];
   if (deg.oilDefectRatePct > 0) {
@@ -889,6 +1046,14 @@ export function calculateDefectProfile(session) {
         ratePct: r.defectRatePct
       });
     }
+  }
+  if (vis.applicable && vis.visionDefectRatePct > 0) {
+    items.push({
+      id: 'vision',
+      stepId: 'vision',
+      label: vis.defectLabel,
+      ratePct: vis.visionDefectRatePct
+    });
   }
 
   const baseProcessRatePct = 0.12;

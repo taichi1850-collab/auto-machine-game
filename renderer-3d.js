@@ -339,6 +339,7 @@ export function createWorkbench3D() {
     height_gap: new THREE.Group(),
     inspect: new THREE.Group(),
     polish: new THREE.Group(),
+    vision: new THREE.Group(),
     emboss: new THREE.Group()
   };
   Object.values(groups).forEach(g => {
@@ -740,75 +741,315 @@ export function createWorkbench3D() {
   groups.inspect.add(microStageGroup);
 
   // ============================================================
-  // 工程5：3D 精密研磨ワーク＆6種工具追従＆火花パーティクル
+  // 工程5：精密バイス固定（3種実務3D形状＋バリ可視化＋5種手仕上/電動工具）
+  //        ＆ 両頭グラインダー専用3Dシーン（モーター＋緑バフ円盤＋青棒＋手持ちワーク）
   // ============================================================
   const polishMat = new THREE.MeshStandardMaterial({
     color: 0xd0dce8,
     map: hairlineTex,
     bumpMap: bumpTex,
-    bumpScale: 0.04,
-    metalness: 0.92,
-    roughness: 0.72
+    bumpScale: 0.055,
+    metalness: 0.94,
+    roughness: 0.78
   });
-  const polishPiece = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.45, 1.5), polishMat);
-  polishPiece.position.y = 0.225;
-  groups.polish.add(polishPiece);
 
-  const tool3DMap = {};
-  const makeTool3D = id => {
-    const tg = new THREE.Group();
-    if (id === 'diamond_file') {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 1.25), mats.polishedSteel);
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.55, 12), mats.redAccent);
-      handle.rotation.x = Math.PI / 2;
-      handle.position.z = 0.85;
-      tg.add(blade, handle);
-    } else if (id === 'oil_stone') {
-      tg.add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.24, 0.34), mats.darkSteel));
-    } else if (id === 'fiber_stone') {
-      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 1.1), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
-      stick.rotation.x = 0.35;
-      tg.add(stick);
-    } else if (id === 'arkansas_stone') {
-      tg.add(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.2, 0.32), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.22, metalness: 0.08 })));
-    } else if (id === 'router') {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.95, 14), mats.darkSteel);
-      body.rotation.x = 0.55;
-      body.position.set(0, 0.44, 0.28);
-      const bit = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 12), mats.amberAccent);
-      bit.rotation.x = Math.PI;
-      bit.position.y = 0.1;
-      tg.add(body, bit);
-      tg.userData.spinBit = bit;
+  // パーツ別実務3D形状ビルダー（rail: U字搬送レール / die: 超硬ダイ・パンチ / guide: 摺動ガイド板）
+  function buildPolishPartGeometry(shape) {
+    const g = new THREE.Group();
+    if (shape === 'rail') {
+      // 細長いU字ガイド溝＋入口C面取りエッジ＋位置決めピン穴2箇所
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.24, 1.05), polishMat);
+      base.position.y = 0.12;
+      const wallL = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.28, 0.28), polishMat);
+      wallL.position.set(0, 0.36, -0.38);
+      const wallR = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.28, 0.28), polishMat);
+      wallR.position.set(0, 0.36, 0.38);
+      // 入口C面取りリップ
+      const chamferLip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.46), mats.aluminum);
+      chamferLip.position.set(-1.12, 0.28, 0);
+      chamferLip.rotation.z = 0.42;
+      // 位置決めピン穴2箇所
+      for (const px of [-0.82, 0.82]) {
+        const pinHole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 14), mats.blackResin);
+        pinHole.position.set(px, 0.48, -0.38);
+        const pinHole2 = pinHole.clone();
+        pinHole2.position.z = 0.38;
+        g.add(pinHole, pinHole2);
+      }
+      g.add(base, wallL, wallR, chamferLip);
+    } else if (shape === 'die') {
+      // ステッチ超硬ダイ／パンチ：細長い端子打抜きスリット＋逃げ溝＋焼入れブロック
+      const blockL = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.52, 0.46), polishMat);
+      blockL.position.set(0, 0.26, -0.34);
+      const blockR = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.52, 0.46), polishMat);
+      blockR.position.set(0, 0.26, 0.34);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.2, 0.3), mats.darkSteel);
+      bridge.position.set(0, 0.1, 0);
+      // パンチ側面Rショルダー＆逃げ溝
+      const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.68, 16), polishMat);
+      shoulder.rotation.z = Math.PI / 2;
+      shoulder.position.set(0, 0.46, 0.12);
+      const relief = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.09, 0.18), mats.darkSteel);
+      relief.position.set(0, 0.49, -0.34);
+      g.add(blockL, blockR, bridge, shoulder, relief);
     } else {
-      const wheel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.42, 0.42, 0.18, 24),
-        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65, metalness: 0.15 })
-      );
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.y = 0.42;
-      const arbor = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 12), mats.polishedSteel);
-      arbor.rotation.z = Math.PI / 2;
-      arbor.position.y = 0.42;
-      tg.add(wheel, arbor);
-      tg.userData.spinWheel = wheel;
+      // ガイドプレート／ロック摺動部：段差＋摺動面＋Rコーナー＋ボルトザグリ穴
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.28, 1.15), polishMat);
+      plate.position.y = 0.14;
+      const stepSlide = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.22, 0.56), polishMat);
+      stepSlide.position.set(0.08, 0.38, -0.18);
+      const rEdge = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.85, 14), polishMat);
+      rEdge.rotation.z = Math.PI / 2;
+      rEdge.position.set(0.08, 0.38, 0.1);
+      const actSlot = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.22), mats.darkSteel);
+      actSlot.position.set(0, 0.26, 0.36);
+      for (const px of [-0.75, 0.75]) {
+        const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 14), mats.blackResin);
+        cb.position.set(px, 0.49, -0.2);
+        g.add(cb);
+      }
+      g.add(plate, stepSlide, rEdge, actSlot);
     }
-    tg.visible = false;
-    groups.polish.add(tg);
-    return tg;
-  };
-  for (const tid of ['diamond_file', 'oil_stone', 'fiber_stone', 'arkansas_stone', 'router', 'bench_grinder']) {
-    tool3DMap[tid] = makeTool3D(tid);
+    return g;
   }
 
+  // --- A. 精密バイス固定シーン（手仕上げ4種砥石＆リューター用） ---
+  const viseSceneGroup = new THREE.Group();
+  groups.polish.add(viseSceneGroup);
+
+  // 精密バイス（万力）本体＋固定顎＋可動顎＋送りネジハンドル
+  const viseBase = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.22, 1.85), mats.darkSteel);
+  viseBase.position.y = 0.11;
+  const jawRear = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.44, 0.24), mats.darkSteel);
+  jawRear.position.set(0, 0.42, -0.72);
+  const jawRearPad = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.36, 0.07), mats.cyanAccent);
+  jawRearPad.position.set(0, 0.42, -0.58);
+  const jawFront = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.44, 0.24), mats.darkSteel);
+  jawFront.position.set(0, 0.42, 0.72);
+  const jawFrontPad = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.36, 0.07), mats.cyanAccent);
+  jawFrontPad.position.set(0, 0.42, 0.58);
+  const leadScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.55, 12), mats.polishedSteel);
+  leadScrew.rotation.x = Math.PI / 2;
+  leadScrew.position.set(0, 0.35, 1.04);
+  const viseHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.72, 10), mats.aluminum);
+  viseHandle.rotation.z = Math.PI / 2;
+  viseHandle.position.set(0, 0.35, 1.28);
+  viseSceneGroup.add(viseBase, jawRear, jawRearPad, jawFront, jawFrontPad, leadScrew, viseHandle);
+
+  // クランプ固定された3種パーツ切替グループ
+  const visePartHolder = new THREE.Group();
+  visePartHolder.position.y = 0.22;
+  const polishPartGroups = {
+    rail: buildPolishPartGeometry('rail'),
+    die: buildPolishPartGeometry('die'),
+    guide: buildPolishPartGeometry('guide')
+  };
+  Object.values(polishPartGroups).forEach(pg => {
+    pg.visible = false;
+    visePartHolder.add(pg);
+  });
+  viseSceneGroup.add(visePartHolder);
+
+  // 研磨前の視認しやすいギザギザ微細バリ群＋要研磨ハイライトライン
+  const burrGroup = new THREE.Group();
+  const burrMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.75, roughness: 0.55 });
+  for (let i = 0; i < 14; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.13, 5), burrMat);
+    spike.position.set(-0.88 + i * 0.135, 0.75, 0.08 + ((i % 2) * 0.06 - 0.03));
+    spike.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.28;
+    burrGroup.add(spike);
+  }
+  const targetGlowMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 });
+  const targetGlowStrip = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.024, 0.09), targetGlowMat);
+  targetGlowStrip.position.set(0, 0.72, 0.08);
+  burrGroup.add(targetGlowStrip);
+  viseSceneGroup.add(burrGroup);
+
+  // オイルストーン使用時の潤滑油ツヤ膜
+  const polishOilMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc,
+    roughness: 0.08,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0,
+    clearcoat: 1.0
+  });
+  const polishOilSheen = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.015, 0.75), polishOilMat);
+  polishOilSheen.position.set(0, 0.73, 0);
+  viseSceneGroup.add(polishOilSheen);
+
+  // 5種手仕上げ＆電動工具3Dモデル（常時構え表示＋スワイプ連動）
+  const tool3DMap = {};
+  const makeHandTool3D = id => {
+    const tg = new THREE.Group();
+    if (id === 'diamond_file') {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 1.35), mats.polishedSteel);
+      // メッシュヤスリ目ライン
+      for (let i = -5; i <= 4; i++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.052, 0.025), mats.darkSteel);
+        rib.position.z = i * 0.11;
+        tg.add(rib);
+      }
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.58, 12), mats.redAccent);
+      handle.rotation.x = Math.PI / 2;
+      handle.position.z = 0.92;
+      tg.add(blade, handle);
+    } else if (id === 'oil_stone') {
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.36), new THREE.MeshStandardMaterial({ color: 0x3b4859, roughness: 0.65 }));
+      const oilTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.02, 0.3), mats.cyanGlow);
+      oilTop.position.y = -0.125;
+      tg.add(stone, oilTop);
+    } else if (id === 'fiber_stone') {
+      // 細い溝へ差し込む極細オレンジセラミック棒
+      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.065, 1.15), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 }));
+      stick.rotation.x = 0.48;
+      stick.position.set(0, 0.22, 0.38);
+      const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), mats.darkSteel);
+      holder.rotation.x = Math.PI / 2 + 0.48;
+      holder.position.set(0, 0.48, 0.85);
+      tg.add(stick, holder);
+    } else if (id === 'arkansas_stone') {
+      const ark = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.2, 0.34),
+        new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.16, metalness: 0.05, clearcoat: 0.6 })
+      );
+      tg.add(ark);
+    } else if (id === 'router') {
+      // ペン型ハンドピース＋電源ケーブル＋先端高速回転ポイント
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.95, 14), mats.darkSteel);
+      body.rotation.x = 0.58;
+      body.position.set(0, 0.46, 0.3);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.22, 12), mats.cyanAccent);
+      collar.rotation.x = 0.58;
+      collar.position.set(0, 0.18, 0.09);
+      const bit = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.24, 12), mats.amberAccent);
+      bit.rotation.x = Math.PI;
+      bit.position.set(0, 0.06, 0);
+      const cable = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.025, 8, 16, Math.PI * 0.9), mats.blackResin);
+      cable.position.set(0.28, 0.82, 0.72);
+      cable.rotation.y = 0.5;
+      tg.add(body, collar, bit, cable);
+      tg.userData.spinBit = bit;
+    }
+    tg.visible = false;
+    viseSceneGroup.add(tg);
+    return tg;
+  };
+  for (const tid of ['diamond_file', 'oil_stone', 'fiber_stone', 'arkansas_stone', 'router']) {
+    tool3DMap[tid] = makeHandTool3D(tid);
+  }
+
+  // --- B. 両頭グラインダー専用3Dシーン（緑バフ円盤＋青棒＋手持ちワーク押当て） ---
+  const grinderSceneGroup = new THREE.Group();
+  grinderSceneGroup.visible = false;
+  groups.polish.add(grinderSceneGroup);
+
+  const gPedestal = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 1.05), mats.darkSteel);
+  gPedestal.position.set(-0.35, 0.14, -0.35);
+  const gMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 20), new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.6, roughness: 0.38 }));
+  gMotor.rotation.z = Math.PI / 2;
+  gMotor.position.set(-0.35, 0.66, -0.35);
+  const gShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.95, 12), mats.polishedSteel);
+  gShaft.rotation.z = Math.PI / 2;
+  gShaft.position.set(-0.35, 0.66, -0.35);
+  // 左側補助砥石＋ガード
+  const leftGuard = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.24, 20, 1, false, 0, Math.PI * 1.25), mats.darkSteel);
+  leftGuard.rotation.z = Math.PI / 2;
+  leftGuard.position.set(-1.12, 0.66, -0.35);
+  const leftWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.18, 22), mats.aluminum);
+  leftWheel.rotation.z = Math.PI / 2;
+  leftWheel.position.set(-1.12, 0.66, -0.35);
+  // 右側：高速回転する緑色の布バフ円盤＋背面安全カバー（正面＋Z側を大きく開放して回転バフを視認しやすく）
+  const rightGuard = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.28, 22, 1, false, Math.PI * 0.65, Math.PI * 1.15), mats.darkSteel);
+  rightGuard.rotation.z = Math.PI / 2;
+  rightGuard.position.set(0.45, 0.66, -0.35);
+  const greenBuffGroup = new THREE.Group();
+  greenBuffGroup.position.set(0.45, 0.66, -0.35);
+  const greenBuffWheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.58, 0.58, 0.26, 28),
+    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, emissiveIntensity: 0.35, roughness: 0.52, metalness: 0.14 })
+  );
+  greenBuffWheel.rotation.z = Math.PI / 2;
+  const buffFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 16), mats.polishedSteel);
+  buffFlange.rotation.z = Math.PI / 2;
+  // バフ回転が視認できる放射縫い目ライン
+  for (let i = 0; i < 4; i++) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.035, 1.04), new THREE.MeshBasicMaterial({ color: 0x86efac }));
+    seam.rotation.x = (i * Math.PI) / 4;
+    greenBuffGroup.add(seam);
+  }
+  greenBuffGroup.add(greenBuffWheel, buffFlange);
+
+  // 脇に置かれた「青棒」（酸化クロム鏡面研磨剤バー）
+  const aoBouTray = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.4), mats.darkSteel);
+  aoBouTray.position.set(1.22, 0.03, 0.42);
+  const aoBouBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.17, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x065f46, emissiveIntensity: 0.45, roughness: 0.38 })
+  );
+  aoBouBar.position.set(1.22, 0.15, 0.42);
+
+  // 取り外して緑バフへ押し当てる手持ちワーク（パーツ形状を同期）
+  const grinderWorkHolder = new THREE.Group();
+  grinderWorkHolder.position.set(0.45, 0.52, 0.52);
+  const grinderPartGroups = {
+    rail: buildPolishPartGeometry('rail'),
+    die: buildPolishPartGeometry('die'),
+    guide: buildPolishPartGeometry('guide')
+  };
+  Object.values(grinderPartGroups).forEach(pg => {
+    pg.scale.setScalar(0.38);
+    pg.visible = false;
+    grinderWorkHolder.add(pg);
+  });
+
+  grinderSceneGroup.add(gPedestal, gMotor, gShaft, leftGuard, leftWheel, rightGuard, greenBuffGroup, aoBouTray, aoBouBar, grinderWorkHolder);
+
+  // 3D 火花／削り粉／青棒ツヤパーティクルプール
   const sparkPool = [];
   const spGeo = new THREE.SphereGeometry(0.028, 6, 6);
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 32; i++) {
     const sm = new THREE.Mesh(spGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
     sm.visible = false;
     groups.polish.add(sm);
     sparkPool.push({ mesh: sm, vx: 0, vy: 0, vz: 0, life: 0 });
   }
+
+  // ============================================================
+  // 工程6：画像検査（ギャップカメラ）3Dリング照明＋拡大端子列モニター
+  // ============================================================
+  const visStage = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 2.8), mats.darkSteel);
+  visStage.position.y = 0.07;
+  groups.vision.add(visStage);
+
+  const visRingMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.2, roughness: 0.2 });
+  const visRingLight = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.055, 12, 36), visRingMat);
+  visRingLight.rotation.x = Math.PI / 2;
+  visRingLight.position.set(0, 1.54, 0.05);
+  groups.vision.add(visRingLight);
+
+  const visSpotLight = new THREE.PointLight(0xe0f2fe, 2.5, 9);
+  visSpotLight.position.set(0, 1.5, 0.15);
+  groups.vision.add(visSpotLight);
+
+  // 拡大FPCコネクタ端子列（良品／不良限度見本で中央端子の浮きを切替）
+  const visConnGroup = new THREE.Group();
+  const visHousing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 0.85), mats.blackResin);
+  visHousing.position.set(0, 0.24, -0.45);
+  const visMoldLip = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.08, 0.18), mats.darkSteel);
+  visMoldLip.position.set(0, 0.38, -0.15);
+  visConnGroup.add(visHousing, visMoldLip);
+
+  const visLeadMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.96, roughness: 0.14 });
+  const visLeads = [];
+  for (let i = 0; i < 11; i++) {
+    const lx = -1.1 + i * 0.22;
+    const lead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.92), visLeadMat);
+    lead.position.set(lx, 0.22, 0.32);
+    visConnGroup.add(lead);
+    visLeads.push(lead);
+  }
+  groups.vision.add(visConnGroup);
 
   // ============================================================
   // 工程6：完成3D自動機稼働＋エンボステープ＆巻取リール
@@ -929,8 +1170,9 @@ export function createWorkbench3D() {
     camera.lookAt(camLookCurrent);
   }
 
-  function emitPolishSparks3D(worldX, worldZ, toolId) {
-    const colorHex = toolId === 'bench_grinder'
+  function emitPolishSparks3D(worldX, worldY, worldZ, toolId) {
+    const isGrinder = toolId === 'bench_grinder';
+    const colorHex = isGrinder
       ? 0x4ade80
       : toolId === 'diamond_file' || toolId === 'router'
         ? 0xfbbf24
@@ -941,10 +1183,10 @@ export function createWorkbench3D() {
         p.life = 1;
         p.mesh.visible = true;
         p.mesh.material.color.setHex(colorHex);
-        p.mesh.position.set(worldX, 0.5, worldZ);
-        p.vx = (Math.random() - 0.5) * 0.09;
-        p.vy = 0.04 + Math.random() * 0.07;
-        p.vz = (Math.random() - 0.5) * 0.09;
+        p.mesh.position.set(worldX, worldY, worldZ);
+        p.vx = (Math.random() - 0.5) * (isGrinder ? 0.11 : 0.09);
+        p.vy = 0.035 + Math.random() * 0.065;
+        p.vz = isGrinder ? 0.04 + Math.random() * 0.08 : (Math.random() - 0.5) * 0.09;
         spawned++;
         if (spawned >= 4) break;
       }
@@ -973,9 +1215,13 @@ export function createWorkbench3D() {
       resizeToParent();
     },
     emitPolishSparks(normX, normY, toolId) {
-      const wx = (normX - 0.5) * 2.4;
-      const wz = (normY - 0.5) * 1.25;
-      emitPolishSparks3D(wx, wz, toolId);
+      if (toolId === 'bench_grinder') {
+        emitPolishSparks3D(0.45, 0.68, 0.18, toolId);
+        return;
+      }
+      const wx = (normX - 0.5) * 1.9;
+      const wz = (normY - 0.5) * 0.9;
+      emitPolishSparks3D(wx, 0.74, wz, toolId);
     },
     renderDegrease(part, pointerPos, airBlowing, dipRippleAge, nowMs) {
       showMode('degrease');
@@ -1245,24 +1491,80 @@ export function createWorkbench3D() {
     renderPolish(spot, tool, strokePos, overcutFlash, nowMs) {
       showMode('polish');
       resizeToParent();
-      camTargetPos.set(0.1, 2.05, 2.35);
-      camLookTarget.set(0, 0.25, 0);
-      updateCamera(nowMs, 0.04);
+
+      const isGrinder = tool?.id === 'bench_grinder';
+      viseSceneGroup.visible = !isGrinder;
+      grinderSceneGroup.visible = isGrinder;
+
+      const shapeKey = polishPartGroups[spot.partShape] ? spot.partShape : 'guide';
+      Object.entries(polishPartGroups).forEach(([k, pg]) => { pg.visible = k === shapeKey; });
+      Object.entries(grinderPartGroups).forEach(([k, pg]) => { pg.visible = k === shapeKey; });
 
       const mirrorRatio = Math.max(0, Math.min(1, 1 - (spot.currentRa - spot.targetRa) / Math.max(0.1, spot.initialRa - spot.targetRa)));
-      polishMat.roughness = 0.76 - mirrorRatio * 0.70;
-      polishMat.bumpScale = (1 - mirrorRatio) * 0.045;
-      polishMat.color.setHex(mirrorRatio > 0.95 ? 0xe6f4ff : 0xc0cfde);
+      polishMat.roughness = 0.80 - mirrorRatio * 0.75;
+      polishMat.bumpScale = (1 - mirrorRatio) * 0.055;
+      polishMat.color.setHex(mirrorRatio > 0.92 ? 0xeef8ff : 0xb9cadb);
 
-      Object.entries(tool3DMap).forEach(([tid, mesh]) => {
-        const active = Boolean(strokePos && tool && tid === tool.id);
-        mesh.visible = active;
-        if (active) {
-          mesh.position.set((strokePos.x - 0.5) * 2.4, 0.48, (strokePos.y - 0.5) * 1.25);
-          if (mesh.userData.spinBit) mesh.userData.spinBit.rotation.y = nowMs * 0.04;
-          if (mesh.userData.spinWheel) mesh.userData.spinWheel.rotation.x = nowMs * 0.035;
+      // 微細バリ群の削れ消滅＆要研磨ハイライトライン遷移
+      const burrScale = Math.max(0.001, 1 - mirrorRatio);
+      burrGroup.visible = !isGrinder && mirrorRatio < 0.95;
+      for (let i = 0; i < 14 && i < burrGroup.children.length; i++) {
+        burrGroup.children[i].scale.y = burrScale;
+      }
+      targetGlowMat.color.setHex(mirrorRatio >= 0.92 ? 0x22c55e : 0xf59e0b);
+      targetGlowMat.opacity = Math.max(0.08, 0.56 * (1 - mirrorRatio * 0.75));
+
+      // オイルストーン使用時の潤滑油ツヤ膜
+      polishOilMat.opacity = !isGrinder && tool?.id === 'oil_stone' ? (strokePos ? 0.44 : 0.24) : 0;
+
+      if (!isGrinder) {
+        camTargetPos.set(0.18, 2.18, 2.52);
+        camLookTarget.set(0, 0.52, 0.06);
+        updateCamera(nowMs, 0.03);
+
+        // 選択中の手仕上げ工具＆リューターを常時3D表示（待機構え＋スワイプ連動）
+        Object.entries(tool3DMap).forEach(([tid, mesh]) => {
+          const isSelected = Boolean(tool && tid === tool.id);
+          mesh.visible = isSelected;
+          if (!isSelected) return;
+          if (strokePos) {
+            const tx = (strokePos.x - 0.5) * 1.9;
+            const tz = (strokePos.y - 0.5) * 0.9;
+            const baseY = tid === 'fiber_stone' ? 0.68 : tid === 'router' ? 0.72 : 0.78;
+            mesh.position.set(tx, baseY + Math.sin(nowMs * 0.032) * 0.014, tz);
+            mesh.rotation.y = tid === 'diamond_file' ? Math.sin(nowMs * 0.018) * 0.12 : 0;
+          } else {
+            const floatY = Math.sin(nowMs * 0.0036) * 0.032;
+            mesh.position.set(0.55, 0.98 + floatY, 0.28);
+            mesh.rotation.y = -0.22;
+          }
+          if (mesh.userData.spinBit) {
+            mesh.userData.spinBit.rotation.y = nowMs * (strokePos ? 0.055 : 0.02);
+          }
+        });
+      } else {
+        // 両頭グラインダー専用シーン：高速回転する緑バフ円盤へ手持ちワークを押し当てる
+        camTargetPos.set(1.22, 1.48, 2.38);
+        camLookTarget.set(0.30, 0.58, -0.04);
+        updateCamera(nowMs, 0.025);
+
+        greenBuffGroup.rotation.x -= strokePos ? 0.36 : 0.24;
+        if (strokePos) {
+          grinderWorkHolder.position.set(
+            0.45 + (strokePos.x - 0.5) * 0.28,
+            0.56 + (0.5 - strokePos.y) * 0.16,
+            0.27
+          );
+          grinderWorkHolder.rotation.x = -0.18;
+        } else {
+          grinderWorkHolder.position.set(
+            0.45,
+            0.54 + Math.sin(nowMs * 0.0035) * 0.025,
+            0.56
+          );
+          grinderWorkHolder.rotation.x = -0.08;
         }
-      });
+      }
 
       for (const p of sparkPool) {
         if (p.life > 0) {
@@ -1277,6 +1579,45 @@ export function createWorkbench3D() {
       }
 
       warnLight.intensity = overcutFlash * 5.0;
+      renderer.render(scene, camera);
+    },
+    renderVision(vision, samplePreviewMode, nowMs) {
+      showMode('vision');
+      resizeToParent();
+
+      const focusMid = (vision.focusMin + vision.focusMax) / 2;
+      const focusDelta = (vision.focusLevel - focusMid) / 50;
+      camTargetPos.set(0, 2.52 + focusDelta * 0.32, 1.32);
+      camLookTarget.set(0, 0.22, 0.12);
+      updateCamera(nowMs, 0.012);
+
+      // リング照明の明るさ連動（暗すぎ / 適正 / 白飛び過露光）
+      if (vision.lightLevel < vision.lightMin) {
+        visSpotLight.intensity = 0.18 + (vision.lightLevel / Math.max(1, vision.lightMin)) * 0.85;
+      } else if (vision.lightLevel > vision.lightMax) {
+        visSpotLight.intensity = 4.2 + ((vision.lightLevel - vision.lightMax) / 30) * 6.5;
+      } else {
+        visSpotLight.intensity = 2.6;
+      }
+      visRingMat.emissiveIntensity = 0.2 + (vision.lightLevel / 100) * 2.6;
+      const overGlow = vision.lightLevel > vision.lightMax
+        ? Math.min(0.85, (vision.lightLevel - vision.lightMax) / 32)
+        : 0;
+      visLeadMat.emissive.setHex(overGlow > 0 ? 0xfffbeb : 0x000000);
+      visLeadMat.emissiveIntensity = overGlow;
+
+      // 限度見本プレビュー：不良サンプル時は中央端子（index 5）の浮き・曲がりを可視化
+      visLeads.forEach((lead, idx) => {
+        if (samplePreviewMode === 'bad' && idx === 5) {
+          lead.position.y = 0.40;
+          lead.rotation.x = -0.24;
+        } else {
+          lead.position.y = 0.22;
+          lead.rotation.x = 0;
+        }
+      });
+
+      warnLight.intensity = samplePreviewMode === 'bad' ? 0.65 : 0;
       renderer.render(scene, camera);
     },
     renderEmboss(progressCount, targetCount, tapeOffset, lastPulse, running, nowMs, unitIds = null) {

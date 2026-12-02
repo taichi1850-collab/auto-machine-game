@@ -1,4 +1,4 @@
-// 社名・製品名・業界標準7ユニット・工具14種・全5号機ステージ・ヒキチ先輩セリフの一元定義（v0.4.0）
+// 社名・製品名・業界標準7ユニット・工具14種・全5号機ステージ（全7工程対応）・ヒキチ先輩セリフの一元定義（v0.5.0）
 // 将来の社名・号機名変更はこの1ファイルだけで完結する。
 
 export const COMPANY = Object.freeze({
@@ -287,14 +287,14 @@ function buildMachineUnits(unitConfigs, torqueMin = 68, torqueMax = 86) {
 
 export const MACHINES = Object.freeze([
   // ============================================================
-  // STAGE 1：研修機（4ユニット・先輩ナビ付き）
+  // STAGE 1：研修機（4ユニット・ギャップカメラ非搭載・全5工程）
   // ============================================================
   {
     id: 'miniflex_175_st_1',
     stageNumber: 1,
     code: 'MF-175-01',
     name: 'MINIFLEX 175-ST 1号機',
-    subtitle: '研修機（4ユニット・先輩ナビ付き）',
+    subtitle: '研修機（4ユニット・全5工程・先輩ナビ付き）',
     connectorSpec: '0.5mmピッチ FPCコネクタ（標準品）',
     difficulty: 'TRAINING',
     difficultyRank: '推奨 1',
@@ -309,8 +309,8 @@ export const MACHINES = Object.freeze([
     maxPassDefectRatePct: 1.0,
     steps: ['degrease', 'assembly', 'inspect', 'polish', 'emboss'],
     degreaseParts: [
-      { id: 'rail_entry_plate', name: 'フィーダー出口ブロック', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
-      { id: 'base_guide', name: 'ガイド基準プレート', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 }
+      { id: 'rail_entry_plate', name: 'フィーダー出口ブロック', shortName: '出口ブロック', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
+      { id: 'base_guide', name: 'ガイド基準プレート', shortName: 'ガイド板', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 }
     ],
     assemblyUnits: buildMachineUnits([
       { id: 'frame', boltDiameter: 'M6', boltLength: 12 },
@@ -319,6 +319,7 @@ export const MACHINES = Object.freeze([
       { id: 'emboss', boltDiameter: 'M3', boltLength: 8 }
     ], 68, 86),
     heightGap: null,
+    vision: null,
     defects: [
       {
         id: 'housing_burr',
@@ -343,6 +344,8 @@ export const MACHINES = Object.freeze([
         id: 'rail_entry',
         defectId: 'housing_burr',
         name: '搬送レール入口エッジ',
+        shortName: '入口エッジ',
+        partShape: 'rail',
         symptom: '入口の微小バリによるモールド擦り傷',
         tags: ['edge', 'burr'],
         initialRa: 3.0,
@@ -355,31 +358,31 @@ export const MACHINES = Object.freeze([
   },
 
   // ============================================================
-  // STAGE 2：実践機（業界標準7ユニット・全6工程）
+  // STAGE 2：実践機（業界標準7ユニット・全7工程）
   // ============================================================
   {
     id: 'miniflex_175_st_2',
     stageNumber: 2,
     code: 'MF-175-02',
     name: 'MINIFLEX 175-ST 2号機',
-    subtitle: '実践機（7ユニット・±0.010mm・合格1.00%以下）',
+    subtitle: '実践機（7ユニット・全7工程・合格1.00%以下）',
     connectorSpec: '0.3mm狭ピッチ FPCコネクタ（金メッキ端子）',
     difficulty: 'PRODUCTION',
     difficultyRank: '推奨 2',
     unlocked: true,
     guided: false,
     isFinalTrial: false,
-    timeLimitSec: 330,
-    regularSec: 200,
+    timeLimitSec: 365,
+    regularSec: 225,
     torqueOptimalMin: 68,
     torqueOptimalMax: 86,
     reorderPenaltySec: 20,
     maxPassDefectRatePct: 1.0,
-    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'emboss'],
+    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'vision', 'emboss'],
     degreaseParts: [
-      { id: 'supply_base', name: '供給ユニットベース', material: 'S50C 研磨板', requiredBrushStrokes: 5 },
-      { id: 'transfer_rail', name: '精密搬送レール', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
-      { id: 'press_block', name: 'ステッチ圧入ホルダー', material: '超硬ラップ面', requiredBrushStrokes: 5 }
+      { id: 'supply_base', name: '供給ユニットベース', shortName: '供給ベース', material: 'S50C 研磨板', requiredBrushStrokes: 5 },
+      { id: 'transfer_rail', name: '精密搬送レール', shortName: '搬送レール', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
+      { id: 'press_block', name: 'ステッチ圧入ホルダー', shortName: '圧入ホルダ', material: '超硬ラップ面', requiredBrushStrokes: 5 }
     ],
     assemblyUnits: buildMachineUnits([
       { id: 'frame', boltDiameter: 'M6', boltLength: 12 },
@@ -399,6 +402,21 @@ export const MACHINES = Object.freeze([
       targetGapMm: 0.05,
       blockPieces: [20.0, 10.0, 4.0, 2.0, 1.0, 0.5, 0.3, 0.1, 0.05],
       specLabel: '基準高さ 24.35mm（±0.010mm） / 隙間 0.05mm'
+    },
+    vision: {
+      initialLight: 22,
+      lightMin: 48,
+      lightMax: 74,
+      initialFocus: 26,
+      focusMin: 60,
+      focusMax: 84,
+      initialRoi: 22,
+      targetRoi: 50,
+      roiTol: 8,
+      initialThreshold: 25,
+      thresholdMin: 45,
+      thresholdMax: 65,
+      specLabel: '0.3mm端子ギャップ検査（リング照明・ROI中央）'
     },
     defects: [
       {
@@ -437,6 +455,8 @@ export const MACHINES = Object.freeze([
         id: 'guide_slide',
         defectId: 'housing_guide_rub',
         name: 'ガイド摺動面',
+        shortName: 'ガイド面',
+        partShape: 'guide',
         symptom: 'モールド上縁の擦れ白化原因（平面荒れ）',
         tags: ['flat', 'slide'],
         initialRa: 2.1,
@@ -449,6 +469,8 @@ export const MACHINES = Object.freeze([
         id: 'press_punch',
         defectId: 'terminal_line_scratch',
         name: 'ステッチパンチ側面',
+        shortName: 'パンチ側面',
+        partShape: 'die',
         symptom: 'メッキ端子線傷の原因（曲面微細傷）',
         tags: ['curve', 'punch', 'mirror'],
         initialRa: 1.85,
@@ -461,33 +483,32 @@ export const MACHINES = Object.freeze([
   },
 
   // ============================================================
-  // STAGE 3：狭ピッチ機（MINIFLEX 0.5-NP 3号機）
+  // STAGE 3：狭ピッチ機（MINIFLEX 0.5-NP 3号機・全7工程）
   // ============================================================
   {
     id: 'miniflex_05_np_3',
     stageNumber: 3,
     code: 'MF-05NP-03',
     name: 'MINIFLEX 0.5-NP 3号機',
-    subtitle: '狭ピッチ機（±0.008mm / 0.03mm・合格0.80%以下）',
+    subtitle: '狭ピッチ機（全7工程・±0.008mm・合格0.80%以下）',
     connectorSpec: '0.25mm狭ピッチ FPCコネクタ（高密度端子）',
     difficulty: 'NARROW PITCH',
     difficultyRank: '推奨 3',
     unlocked: true,
     guided: false,
     isFinalTrial: false,
-    timeLimitSec: 360,
-    regularSec: 210,
+    timeLimitSec: 400,
+    regularSec: 240,
     torqueOptimalMin: 68,
     torqueOptimalMax: 86,
     reorderPenaltySec: 20,
     maxPassDefectRatePct: 0.8,
-    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'emboss'],
+    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'vision', 'emboss'],
     degreaseParts: [
-      { id: 'np_rail_base', name: '狭ピッチ基準レール', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
-      { id: 'np_guide_block', name: 'サイドガイドブロック', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 },
-      { id: 'np_punch_holder', name: '精密圧入ホルダー', material: '超硬ラップ面', requiredBrushStrokes: 5 }
+      { id: 'np_rail_base', name: '狭ピッチ基準レール', shortName: '基準レール', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
+      { id: 'np_guide_block', name: 'サイドガイドブロック', shortName: '側ガイド', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 },
+      { id: 'np_punch_holder', name: '精密圧入ホルダー', shortName: '圧入ホルダ', material: '超硬ラップ面', requiredBrushStrokes: 5 }
     ],
-    // 2号機から組図の配置順・指定ボルトを変更
     assemblyUnits: buildMachineUnits([
       { id: 'frame', boltDiameter: 'M6', boltLength: 12 },
       { id: 'reel', boltDiameter: 'M4', boltLength: 10 },
@@ -506,6 +527,21 @@ export const MACHINES = Object.freeze([
       targetGapMm: 0.03,
       blockPieces: [10.0, 5.0, 3.0, 2.0, 1.0, 0.4, 0.2, 0.1, 0.02],
       specLabel: '基準高さ 18.42mm（±0.008mm） / 隙間 0.03mm'
+    },
+    vision: {
+      initialLight: 88,
+      lightMin: 50,
+      lightMax: 70,
+      initialFocus: 30,
+      focusMin: 64,
+      focusMax: 84,
+      initialRoi: 76,
+      targetRoi: 50,
+      roiTol: 7,
+      initialThreshold: 82,
+      thresholdMin: 47,
+      thresholdMax: 63,
+      specLabel: '0.25mm狭ピッチ端子浮き検査（白飛び注意）'
     },
     defects: [
       {
@@ -544,6 +580,8 @@ export const MACHINES = Object.freeze([
         id: 'np_side_guide',
         defectId: 'np_guide_rub',
         name: '狭ピッチ サイドガイド面',
+        shortName: 'ガイド面',
+        partShape: 'guide',
         symptom: 'モールド下縁擦れの原因（微細うねり）',
         tags: ['flat', 'slide'],
         initialRa: 2.0,
@@ -556,6 +594,8 @@ export const MACHINES = Object.freeze([
         id: 'np_punch_tip',
         defectId: 'np_micro_terminal_scratch',
         name: '狭ピッチ圧入パンチ先端',
+        shortName: 'パンチ先端',
+        partShape: 'die',
         symptom: '極細メッキ線傷の原因（先端R部の傷）',
         tags: ['curve', 'punch', 'mirror'],
         initialRa: 1.75,
@@ -568,31 +608,31 @@ export const MACHINES = Object.freeze([
   },
 
   // ============================================================
-  // STAGE 4：高速量産・複合トラブル機（MINIFLEX HS-400 4号機）
+  // STAGE 4：高速量産・複合トラブル機（MINIFLEX HS-400 4号機・全7工程）
   // ============================================================
   {
     id: 'miniflex_hs_400_4',
     stageNumber: 4,
     code: 'MF-HS400-04',
     name: 'MINIFLEX HS-400 4号機',
-    subtitle: '高速量産機（3か所傷・±0.006mm・合格0.70%以下）',
+    subtitle: '高速量産機（全7工程・3か所傷・合格0.70%以下）',
     connectorSpec: '0.25mm 車載グレード高速FPCコネクタ',
     difficulty: 'HIGH SPEED',
     difficultyRank: '推奨 4',
     unlocked: true,
     guided: false,
     isFinalTrial: false,
-    timeLimitSec: 390,
-    regularSec: 220,
+    timeLimitSec: 430,
+    regularSec: 250,
     torqueOptimalMin: 71,
     torqueOptimalMax: 84,
     reorderPenaltySec: 20,
     maxPassDefectRatePct: 0.7,
-    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'emboss'],
+    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'vision', 'emboss'],
     degreaseParts: [
-      { id: 'hs_block', name: 'ブロック', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
-      { id: 'hs_guide_plate', name: 'ガイドプレート', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 },
-      { id: 'hs_insert_chute', name: 'インサートシュート', material: '超硬ラップ面', requiredBrushStrokes: 5 }
+      { id: 'hs_block', name: 'ブロック', shortName: 'ブロック', material: 'SKD11 焼入れ鋼', requiredBrushStrokes: 5 },
+      { id: 'hs_guide_plate', name: 'ガイドプレート', shortName: 'ガイド板', material: 'S50C 研磨仕上げ', requiredBrushStrokes: 5 },
+      { id: 'hs_insert_chute', name: 'インサートシュート', shortName: 'シュート', material: '超硬ラップ面', requiredBrushStrokes: 5 }
     ],
     assemblyUnits: buildMachineUnits([
       { id: 'frame', boltDiameter: 'M6', boltLength: 12 },
@@ -612,6 +652,21 @@ export const MACHINES = Object.freeze([
       targetGapMm: 0.02,
       blockPieces: [20.0, 5.0, 2.0, 1.0, 0.5, 0.1, 0.05, 0.04, 0.02],
       specLabel: '基準高さ 27.64mm（±0.006mm） / 隙間 0.02mm'
+    },
+    vision: {
+      initialLight: 20,
+      lightMin: 52,
+      lightMax: 68,
+      initialFocus: 24,
+      focusMin: 66,
+      focusMax: 84,
+      initialRoi: 18,
+      targetRoi: 50,
+      roiTol: 6,
+      initialThreshold: 22,
+      thresholdMin: 48,
+      thresholdMax: 62,
+      specLabel: '車載グレード高速全数ギャップ判定（狭しきい値帯）'
     },
     defects: [
       {
@@ -662,6 +717,8 @@ export const MACHINES = Object.freeze([
         id: 'hs_entry_edge',
         defectId: 'hs_housing_chip',
         name: '高速搬送 入口エッジ',
+        shortName: '入口エッジ',
+        partShape: 'rail',
         symptom: 'ハウジング角欠けの原因（粗バリ）',
         tags: ['edge', 'burr'],
         initialRa: 2.8,
@@ -674,6 +731,8 @@ export const MACHINES = Object.freeze([
         id: 'hs_punch_wall',
         defectId: 'hs_terminal_scratch',
         name: '高速ステッチパンチ側面',
+        shortName: 'パンチ側面',
+        partShape: 'die',
         symptom: 'メッキ端子線傷の原因（曲面微細傷）',
         tags: ['curve', 'punch', 'mirror'],
         initialRa: 1.8,
@@ -686,6 +745,8 @@ export const MACHINES = Object.freeze([
         id: 'hs_insert_jaw',
         defectId: 'hs_lock_rub',
         name: 'インサート挿入ガイド爪',
+        shortName: 'ガイド爪',
+        partShape: 'guide',
         symptom: 'ロック部擦れの原因（細溝の面荒れ）',
         tags: ['flat', 'slide'],
         initialRa: 1.9,
@@ -698,31 +759,31 @@ export const MACHINES = Object.freeze([
   },
 
   // ============================================================
-  // STAGE 5：最終試練・超狭ピッチ量産機（MINIFLEX ULT-500 5号機）
+  // STAGE 5：最終試練・超狭ピッチ量産機（MINIFLEX ULT-500 5号機・全7工程）
   // ============================================================
   {
     id: 'miniflex_ult_500_5',
     stageNumber: 5,
     code: 'MF-ULT500-05',
     name: 'MINIFLEX ULT-500 5号機',
-    subtitle: '最終試練（±0.005mm / 3か所傷・合格0.50%以下）',
+    subtitle: '最終試練（全7工程・±0.005mm・合格0.50%以下）',
     connectorSpec: '0.2mm 超狭ピッチ精密量産FPCコネクタ',
     difficulty: 'FINAL TRIAL',
     difficultyRank: '最終試練',
     unlocked: true,
     guided: false,
     isFinalTrial: true,
-    timeLimitSec: 420,
-    regularSec: 230,
+    timeLimitSec: 460,
+    regularSec: 260,
     torqueOptimalMin: 72,
     torqueOptimalMax: 83,
     reorderPenaltySec: 25,
     maxPassDefectRatePct: 0.5,
-    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'emboss'],
+    steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'vision', 'emboss'],
     degreaseParts: [
-      { id: 'ult_base', name: '超精密基準ベース', material: 'SKD11 サブゼロ処理', requiredBrushStrokes: 6 },
-      { id: 'ult_rail', name: '0.2mm狭ピッチレール', material: '超硬合金ラップ', requiredBrushStrokes: 6 },
-      { id: 'ult_die', name: 'ステッチ超硬ダイ', material: '超硬鏡面仕上げ', requiredBrushStrokes: 6 }
+      { id: 'ult_base', name: '超精密基準ベース', shortName: '基準ベース', material: 'SKD11 サブゼロ処理', requiredBrushStrokes: 6 },
+      { id: 'ult_rail', name: '0.2mm狭ピッチレール', shortName: '狭レール', material: '超硬合金ラップ', requiredBrushStrokes: 6 },
+      { id: 'ult_die', name: 'ステッチ超硬ダイ', shortName: '超硬ダイ', material: '超硬鏡面仕上げ', requiredBrushStrokes: 6 }
     ],
     assemblyUnits: buildMachineUnits([
       { id: 'frame', boltDiameter: 'M6', boltLength: 12 },
@@ -742,6 +803,21 @@ export const MACHINES = Object.freeze([
       targetGapMm: 0.02,
       blockPieces: [20.0, 10.0, 1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01],
       specLabel: '基準高さ 31.73mm（±0.005mm） / 隙間 0.02mm'
+    },
+    vision: {
+      initialLight: 92,
+      lightMin: 54,
+      lightMax: 68,
+      initialFocus: 20,
+      focusMin: 68,
+      focusMax: 84,
+      initialRoi: 82,
+      targetRoi: 50,
+      roiTol: 5,
+      initialThreshold: 86,
+      thresholdMin: 50,
+      thresholdMax: 60,
+      specLabel: '0.2mm超狭ピッチ高精細ギャップ判定（極狭しきい値）'
     },
     defects: [
       {
@@ -792,6 +868,8 @@ export const MACHINES = Object.freeze([
         id: 'ult_entry_slot',
         defectId: 'ult_edge_scuff',
         name: '0.2mm導入スリットエッジ',
+        shortName: '導入溝',
+        partShape: 'rail',
         symptom: '導入部擦れの原因（極微バリ・厳格公差）',
         tags: ['edge', 'burr', 'slot'],
         initialRa: 2.3,
@@ -804,6 +882,8 @@ export const MACHINES = Object.freeze([
         id: 'ult_stitch_die',
         defectId: 'ult_micro_pin_a',
         name: 'ステッチ超硬ダイ側面',
+        shortName: '超硬ダイ面',
+        partShape: 'die',
         symptom: '金メッキ極微線傷の原因（鏡面必須）',
         tags: ['curve', 'punch', 'mirror'],
         initialRa: 1.6,
@@ -816,6 +896,8 @@ export const MACHINES = Object.freeze([
         id: 'ult_insert_guide',
         defectId: 'ult_lock_micro_rub',
         name: 'アクチュエータ精密ガイド',
+        shortName: '精密ガイド',
+        partShape: 'guide',
         symptom: '端子根元微細傷の原因（細溝摺動面）',
         tags: ['flat', 'slide', 'mirror'],
         initialRa: 1.65,
@@ -862,6 +944,10 @@ export const HIKICHI_LINES = Object.freeze({
   assembly_start: {
     mood: 'neutral',
     text: '「設計図（組図）」でPOS順と指定ボルト（径×長さ）を確認しろ。ユニットを置いたら穴に合うボルトを選んでPB六角で締めろ。'
+  },
+  assembly_select_bolt: {
+    mood: 'neutral',
+    text: 'よし載ったな。穴の径と深さ・組図を見て、合う六角ボルト（径×長さ）を選んで長押しで本締めしろ。'
   },
   assembly_wrong_order: {
     mood: 'angry',
@@ -937,7 +1023,7 @@ export const HIKICHI_LINES = Object.freeze({
   },
   polish_start: {
     mood: 'neutral',
-    text: '原因が割れたら研磨だ。粗い工具で削りすぎると公差オーバーで部品再手配ロスだぞ。番手を落として鏡面にしろ。'
+    text: 'バイス固定で手仕上げ研磨だ。バリと加工目を落として鏡面にしろ。最後は緑バフ・青棒の両頭グラインダーも使えよ。'
   },
   polish_overcut: {
     mood: 'angry',
@@ -946,6 +1032,46 @@ export const HIKICHI_LINES = Object.freeze({
   polish_spot_done: {
     mood: 'approve',
     text: 'おぉ…いい艶出てるじゃねぇか。爪も引っ掛からねぇ鏡面だ。その調子だぞ。'
+  },
+  vision_start: {
+    mood: 'neutral',
+    text: '最後はギャップカメラの画像検査ティーチングだ。①照明・ピント → ②検査枠・しきい値 → ③限度見本テストの順に決めろ。'
+  },
+  vision_optics_ok: {
+    mood: 'smirk',
+    text: 'よし、金メッキの白飛びも影潰れもねぇクッキリ映像だ。次は②検査枠(ROI)としきい値を合わせろ。'
+  },
+  vision_roi_ok: {
+    mood: 'smirk',
+    text: 'ROI位置としきい値が入ったな。③限度見本テストで良品＝OK・不良＝NGになるか確かめろ。'
+  },
+  vision_too_dark: {
+    mood: 'glare',
+    text: '暗すぎて端子の影が潰れてんぞ！リング照明の光量を上げろ。'
+  },
+  vision_overexposed: {
+    mood: 'glare',
+    text: '明るすぎて金メッキが白飛びしてんじゃねぇか！照明を少し絞れ。'
+  },
+  vision_blur: {
+    mood: 'glare',
+    text: 'ピンボケでエッジが読めねぇぞ！ピントをクッキリ合わせろ。'
+  },
+  vision_roi_off: {
+    mood: 'angry',
+    text: '検査枠(ROI)が端子ギャップからズレてるぞ！緑の枠を中央の端子列へ合わせろ。'
+  },
+  vision_threshold_loose: {
+    mood: 'angry',
+    text: '甘すぎて不良見本が素通りしたぞ！しきい値を上げて不良を確実に弾け！'
+  },
+  vision_threshold_strict: {
+    mood: 'angry',
+    text: '厳しすぎて良品まで弾いてんぞ（過検出）！そのまま流すと1万個テストでNG率が跳ね上がるぞ！'
+  },
+  vision_sample_pass: {
+    mood: 'approve',
+    text: 'よし、良品＝OK・不良＝NGでピタリ判別できたな！これで10,000個エンボス梱包へ進めるぞ。'
   },
   overtime_enter: {
     mood: 'angry',
@@ -965,7 +1091,7 @@ export const HIKICHI_LINES = Object.freeze({
   },
   emboss_running_ng: {
     mood: 'angry',
-    text: 'おい！NGが跳ね上がってるぞ！研磨か高さ調整が甘いんじゃねぇか！？'
+    text: 'おい！NGが跳ね上がってるぞ！研磨か高さ調整、それとも画像検査の過検出か！？'
   },
   emboss_pass_ontime: {
     mood: 'approve',

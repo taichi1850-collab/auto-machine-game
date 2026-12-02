@@ -1,4 +1,4 @@
-/* 松江精密工業株式会社 自動機組み立てゲーム v0.4.0 — 3Dクリーンルーム作業台＆全端末1画面UI */
+/* 松江精密工業株式会社 自動機組み立てゲーム v0.5.0 — 3D精密研磨＆画像検査カメラ・全端末1画面UI */
 :root {
   color-scheme: dark;
   --bg-deep: #0b1118;
@@ -537,19 +537,20 @@ button:focus-visible, input:focus-visible {
   color: var(--muted);
 }
 
-/* 工程レール（省略記号「…」ゼロ・1.脱脂〜6.梱包） */
+/* 工程レール（省略記号「…」ゼロ・1.脱脂〜7.梱包 1行収まり） */
 .step-rail {
   flex: none;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
+  gap: 2px;
 }
 
 .step-pill {
   min-height: 26px;
-  padding: 2px 1px;
-  font-size: 0.64rem;
+  padding: 2px 0;
+  font-size: 0.6rem;
+  letter-spacing: -0.02em;
   font-weight: 700;
   text-align: center;
   border-radius: 5px;
@@ -1222,7 +1223,67 @@ button:focus-visible, input:focus-visible {
   -webkit-line-clamp: 3;
 }
 
-/* 360〜385px Android端末で戻るボタン表示中も「松江精密工業 製造一課・組立係」を1行全表示 */
+/* 工程6：画像検査カメラ コンパクトスライダー＆見本判定パネル */
+.vision-slider-grid {
+  display: grid;
+  gap: 4px;
+}
+
+.vision-slider-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 52px;
+  gap: 5px;
+  align-items: center;
+}
+
+.vision-slider-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.vision-slider-row input[type="range"] {
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+
+.vision-val {
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-align: right;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.vision-val.ok { color: var(--green); }
+.vision-val.warn { color: var(--amber); }
+.vision-val.ng { color: var(--red); }
+
+.sample-verdict-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.emboss-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.emboss-kpi-grid .kpi-chip {
+  text-align: center;
+  padding: 2px 3px;
+  font-size: 0.61rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 360〜385px Android端末で戻るボタン表示中も「松江精密工業 製造一課・組立係」と7工程タブを1行全表示 */
 @media (max-width: 385px) {
   .topbar { gap: 3px; padding: 3px 4px; }
   .icon-btn { width: 25px; min-height: 28px; }
@@ -1230,6 +1291,7 @@ button:focus-visible, input:focus-visible {
   .brand-sub { font-size: 0.53rem; }
   .version-pill { font-size: 0.54rem; padding: 2px 3px; }
   .chip-btn { min-height: 28px; padding: 2px 4px; font-size: 0.61rem; gap: 2px; }
+  .step-pill { font-size: 0.57rem; }
 }
 
 /* 320px 極小幅 調整（360〜412pxでは部署名も省略ゼロで全表示） */
@@ -1238,7 +1300,7 @@ button:focus-visible, input:focus-visible {
   .mentor-bar { grid-template-columns: 40px minmax(0, 1fr); padding: 4px 5px; }
   .mentor-portrait, .hikichi-svg { width: 40px; height: 40px; }
   .mentor-speech { font-size: 0.64rem; }
-  .step-pill { font-size: 0.58rem; }
+  .step-pill { font-size: 0.51rem; letter-spacing: -0.04em; }
   .unit-chip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .block-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tool-btn { font-size: 0.61rem; padding: 3px; min-height: 34px; }
@@ -1253,16 +1315,17 @@ button:focus-visible, input:focus-visible {
   .mentor-portrait, .hikichi-svg { width: 40px; height: 40px; }
   .mentor-speech { font-size: 0.66rem; line-height: 1.24; }
   .work-header { padding: 3px 6px; }
-  .step-pill { min-height: 23px; font-size: 0.6rem; }
+  .step-pill { min-height: 23px; font-size: 0.57rem; }
   .stage-workspace { padding: 5px; gap: 4px; }
   .canvas-frame { min-height: 78px; max-height: 175px; }
   .canvas-frame.compact { min-height: 74px; max-height: 150px; }
   .sub-panel { padding: 5px 6px; gap: 4px; }
-  .sub-tab { min-height: 31px; font-size: 0.65rem; }
+  .sub-tab { min-height: 30px; font-size: 0.65rem; }
   .tool-btn { min-height: 34px; font-size: 0.64rem; }
   .unit-chip { min-height: 31px; font-size: 0.62rem; }
   .nudge-row button, .blade-grid button, .block-grid button { min-height: 32px; font-size: 0.64rem; }
   .bolt-btn { min-height: 29px; font-size: 0.61rem; }
+  .vision-slider-row input[type="range"] { min-height: 24px; }
   .mini-guide { padding: 3px 6px; font-size: 0.64rem; }
   .primary-btn { min-height: 36px; font-size: 0.74rem; padding: 4px 8px; }
 }

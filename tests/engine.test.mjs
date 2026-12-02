@@ -26,14 +26,18 @@ import {
   evaluatePolishing,
   evaluateShiftClock,
   evaluateThicknessGauge,
+  evaluateVision,
   findBlockGaugeSolution,
   nextExpectedUnit,
   placeAssemblyUnit,
   resetOvercutSpot,
+  runVisionSampleTest,
   selectCauseForDefect,
   selectUnitBolt,
   setBlockGaugeStack,
   setPickHeight,
+  setVisionOptics,
+  setVisionRoiThreshold,
   simulateEmbossRun,
   testThicknessGauge,
   tickWorkTime,
@@ -42,8 +46,8 @@ import {
 } from '../engine.js';
 import { COMPANY, MACHINES, TOOLS, UNIT_CATALOG } from '../machines-data.js';
 
-test('v0.4.0 metadata, default mute flag, all 5 unlocked stages, 7 units, 14 tools, and storage compatibility', () => {
-  assert.equal(APP_VERSION, 'v0.4.0');
+test('v0.5.0 metadata, default mute flag, 5-step Stage 1 & 7-step Stages 2-5, shortName/partShape, and storage compatibility', () => {
+  assert.equal(APP_VERSION, 'v0.5.0');
   assert.equal(DEFAULT_MUTED, true);
   assert.equal(STORAGE_KEY, 'matsue_precision_auto_machine_v010');
   assert.equal(COMPANY.name, '松江精密工業株式会社');
@@ -55,6 +59,24 @@ test('v0.4.0 metadata, default mute flag, all 5 unlocked stages, 7 units, 14 too
   assert.deepEqual(BOLT_LENGTHS, [4, 6, 8, 10, 12]);
   assert.equal(MACHINES.length, 5);
   assert.ok(MACHINES.every(m => m.unlocked === true));
+  // Stage 1 stays 5 steps (no height_gap/vision); Stages 2-5 are full 7 steps with vision
+  assert.equal(MACHINES[0].steps.length, 5);
+  assert.equal(MACHINES[0].steps.includes('vision'), false);
+  for (let i = 1; i < MACHINES.length; i++) {
+    assert.equal(MACHINES[i].steps.length, 7, `${MACHINES[i].id} must have 7 steps`);
+    assert.equal(MACHINES[i].steps.includes('vision'), true);
+    assert.ok(MACHINES[i].vision, `${MACHINES[i].id} must define vision config`);
+  }
+  // All degrease parts & polish spots define compact shortName & valid partShape
+  for (const m of MACHINES) {
+    for (const p of m.degreaseParts) {
+      assert.ok(p.shortName && p.shortName.length <= 6, `${m.id} part ${p.id} shortName must be compact`);
+    }
+    for (const sp of m.polishSpots) {
+      assert.ok(sp.shortName && sp.shortName.length <= 6, `${m.id} spot ${sp.id} shortName must be compact`);
+      assert.ok(['rail', 'die', 'guide'].includes(sp.partShape), `${m.id} spot ${sp.id} valid partShape`);
+    }
+  }
   assert.equal(MACHINES[2].maxPassDefectRatePct, 0.8);
   assert.equal(MACHINES[3].maxPassDefectRatePct, 0.7);
   assert.equal(MACHINES[4].maxPassDefectRatePct, 0.5);
@@ -287,9 +309,68 @@ test('STAGE 1-5 emboss pass/fail boundaries (1.00%, 0.80%, 0.70%, 0.50%)', () =>
   assert.equal(evaluateEmbossPass(51, 10000, 0.5).passed, false);
 });
 
-test('end-to-end STAGE 5 full 7-unit clean run passes <= 0.50% on-time with Graduation & 特級職人', () => {
+test('Step 6 Vision Inspection validates optics, ROI, loose/strict threshold tradeoff, limit sample, and Stage 1 skip', () => {
+  // Stage 1 skips vision
+  const s1 = createSession('miniflex_175_st_1', 201);
+  assert.equal(s1.vision, null);
+  assert.equal(evaluateVision(s1).applicable, false);
+  assert.equal(evaluateVision(s1).passed, true);
+
+  // Stage 2: optics -> ROI -> threshold loose/strict -> optimal + sample test
+  const s2 = createSession('miniflex_175_st_2', 202);
+  assert.equal(evaluateVision(s2).applicable, true);
+  assert.equal(evaluateVision(s2).passed, false);
+
+  // Too dark / overexposed / blur fail sample test with exact reason
+  setVisionOptics(s2, 20, 62);
+  assert.equal(runVisionSampleTest(s2).reason, 'too_dark');
+  setVisionOptics(s2, 92, 62);
+  assert.equal(runVisionSampleTest(s2).reason, 'overexposed');
+  setVisionOptics(s2, 60, 20);
+  assert.equal(runVisionSampleTest(s2).reason, 'blur');
+
+  // Optimal optics, misaligned ROI
+  setVisionOptics(s2, 60, 62);
+  assert.equal(evaluateVision(s2).opticsVerified, true);
+  setVisionRoiThreshold(s2, 15, 55);
+  assert.equal(runVisionSampleTest(s2).reason, 'roi_off');
+
+  // Loose threshold -> Good OK, Bad MISSED (+1.50% defect rate)
+  setVisionRoiThreshold(s2, 50, 20);
+  const looseRes = runVisionSampleTest(s2);
+  assert.equal(looseRes.passed, false);
+  assert.equal(looseRes.okPassed, true);
+  assert.equal(looseRes.ngRejected, false);
+  assert.equal(looseRes.reason, 'threshold_loose');
+  assert.equal(evaluateVision(s2).visionDefectRatePct, 1.5);
+
+  // Strict threshold -> Good NG false reject (+1.35% defect rate)
+  setVisionRoiThreshold(s2, 50, 88);
+  const strictRes = runVisionSampleTest(s2);
+  assert.equal(strictRes.passed, false);
+  assert.equal(strictRes.okPassed, false);
+  assert.equal(strictRes.ngRejected, true);
+  assert.equal(strictRes.reason, 'threshold_strict');
+  assert.equal(evaluateVision(s2).visionDefectRatePct, 1.35);
+
+  // Optimal threshold -> untested still adds small warning penalty until limit sample passes
+  setVisionRoiThreshold(s2, 50, 55);
+  assert.equal(evaluateVision(s2).roiVerified, true);
+  assert.equal(evaluateVision(s2).sampleVerified, false);
+  assert.equal(evaluateVision(s2).visionDefectRatePct, 0.35);
+
+  // Run limit sample test -> PASS, 0% vision defect rate
+  const passRes = runVisionSampleTest(s2);
+  assert.equal(passRes.passed, true);
+  assert.equal(passRes.okPassed, true);
+  assert.equal(passRes.ngRejected, true);
+  assert.equal(evaluateVision(s2).passed, true);
+  assert.equal(evaluateVision(s2).visionDefectRatePct, 0);
+});
+
+test('end-to-end STAGE 5 full 7-step clean run passes <= 0.50% on-time with Graduation & 特級職人', () => {
   const s = createSession('miniflex_ult_500_5', 5555, { timerEnabled: true });
-  tickWorkTime(s, 120); // 定時内 (regularSec = 230)
+  tickWorkTime(s, 140); // 定時内 (regularSec = 260)
 
   // Step 1: 3-stage degreasing for all 3 parts
   for (let p = 0; p < s.degrease.parts.length; p++) {
@@ -328,7 +409,14 @@ test('end-to-end STAGE 5 full 7-unit clean run passes <= 0.50% on-time with Grad
   }
   assert.equal(evaluatePolishing(s).allPassed, true);
 
-  // Step 6: 10,000-piece emboss <= 0.50% -> Graduation + 特級職人
+  // Step 6: Vision Inspection (optics + ROI + threshold + limit sample test)
+  const v = s.vision;
+  setVisionOptics(s, Math.round((v.lightMin + v.lightMax) / 2), Math.round((v.focusMin + v.focusMax) / 2));
+  setVisionRoiThreshold(s, v.targetRoi, Math.round((v.thresholdMin + v.thresholdMax) / 2));
+  assert.equal(runVisionSampleTest(s).passed, true);
+  assert.equal(evaluateVision(s).passed, true);
+
+  // Step 7: 10,000-piece emboss <= 0.50% -> Graduation + 特級職人
   const result = simulateEmbossRun(s, 10000, 5555);
   assert.equal(result.passed, true);
   assert.ok(result.defectCount <= 50, `Expected <= 50 defects, got ${result.defectCount}`);

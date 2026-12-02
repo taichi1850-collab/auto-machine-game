@@ -1,6 +1,6 @@
-// アプリケーション定数・バージョン設定（v0.4.0）
-export const APP_VERSION = 'v0.4.0';
-// v0.1.0〜v0.3.0 との localStorage 保存互換を維持
+// アプリケーション定数・バージョン設定（v0.5.0）
+export const APP_VERSION = 'v0.5.0';
+// v0.1.0〜v0.4.0 との localStorage 保存互換を維持
 export const STORAGE_KEY = 'matsue_precision_auto_machine_v010';
 export const DEFAULT_MUTED = true;
 
@@ -37,6 +37,7 @@ export const STEP_META = Object.freeze({
   height_gap: { id: 'height_gap', short: '高さ', title: '精密高さ＆隙間出し' },
   inspect: { id: 'inspect', short: '顕微鏡', title: '試運転＆顕微鏡検査' },
   polish: { id: 'polish', short: '研磨', title: '原因調査＆精密研磨' },
+  vision: { id: 'vision', short: '画像', title: '画像検査（カメラ設定）' },
   emboss: { id: 'emboss', short: '梱包', title: '10,000個エンボス梱包' }
 });
 

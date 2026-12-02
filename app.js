@@ -1,5 +1,5 @@
-// 自動機組み立てゲーム v0.4.0 メインコントローラ
-// 3Dクリーンルーム作業台（ローカルThree.js＋ResizeObserver＋安全2Dフォールバック）・全5号機・デフォルト消音
+// 自動機組み立てゲーム v0.5.0 メインコントローラ
+// 3Dクリーンルーム作業台（精密バイス＆両頭グラインダー・画像検査カメラ・全5号機・デフォルト消音）
 import {
   APP_VERSION,
   BOLT_DIAMETERS,
@@ -34,13 +34,17 @@ import {
   evaluateHeightGap,
   evaluatePolishing,
   evaluateShiftClock,
+  evaluateVision,
   nextExpectedUnit,
   placeAssemblyUnit,
   resetOvercutSpot,
+  runVisionSampleTest,
   selectCauseForDefect,
   selectUnitBolt,
   setBlockGaugeStack,
   setPickHeight,
+  setVisionOptics,
+  setVisionRoiThreshold,
   simulateEmbossRun,
   testThicknessGauge,
   tickWorkTime,
@@ -61,6 +65,8 @@ import {
   drawPickGaugeCanvas,
   drawPolishCanvas,
   drawPolishHud,
+  drawVisionCanvas,
+  drawVisionHud,
   iconSvg,
   renderBlueprintSvg,
   renderHikichiSvg
@@ -138,7 +144,9 @@ const anim = {
   embossTapeOffset: 0,
   embossPulse: 'ok',
   embossNgWarned: false,
-  lastTickBucket: -1
+  lastTickBucket: -1,
+  visionSampleMode: 'live',
+  visionSampleTimer: 0
 };
 
 function formatTime(sec) {
@@ -194,6 +202,11 @@ function stopLoops() {
     clearInterval(timerInterval);
     timerInterval = 0;
   }
+  if (anim.visionSampleTimer) {
+    clearTimeout(anim.visionSampleTimer);
+    anim.visionSampleTimer = 0;
+  }
+  anim.visionSampleMode = 'live';
   anim.torqueRunning = false;
   anim.airBlowing = false;
   anim.embossRunning = false;
@@ -345,6 +358,7 @@ function isStepComplete(stepId) {
     return session.inspect.foundDefectIds.length >= machine.defects.length;
   }
   if (stepId === 'polish') return evaluatePolishing(session).allPassed;
+  if (stepId === 'vision') return evaluateVision(session).passed;
   if (stepId === 'emboss') return Boolean(session.lastEmbossResult?.passed);
   return false;
 }
@@ -372,6 +386,11 @@ function stepHeadingText(stepId) {
 
 function openStep(index) {
   stopRaf();
+  if (anim.visionSampleTimer) {
+    clearTimeout(anim.visionSampleTimer);
+    anim.visionSampleTimer = 0;
+  }
+  anim.visionSampleMode = 'live';
   anim.torqueRunning = false;
   anim.airBlowing = false;
   anim.embossRunning = false;
@@ -389,6 +408,7 @@ function openStep(index) {
   else if (stepId === 'height_gap') renderHeightGapStep();
   else if (stepId === 'inspect') renderInspectStep();
   else if (stepId === 'polish') renderPolishStep();
+  else if (stepId === 'vision') renderVisionStep();
   else if (stepId === 'emboss') renderEmbossStep();
 }
 
@@ -418,9 +438,9 @@ function renderDegreaseStep() {
     </div>
     <div class="control-row ${deg.parts.length === 3 ? 'cols-3' : ''}">
       ${deg.parts.map((p, idx) => `
-        <button type="button" class="tool-btn ${idx === deg.activePartIndex ? 'active' : ''} ${p.stage === 'done' ? 'done' : ''}" data-part-idx="${idx}">
+        <button type="button" class="tool-btn ${idx === deg.activePartIndex ? 'active' : ''} ${p.stage === 'done' ? 'done' : ''}" data-part-idx="${idx}" title="${p.name}">
           ${iconSvg(p.stage === 'done' ? 'check' : 'vat', 13)}
-          <span>${p.name} ${Math.round(p.cleanliness)}%</span>
+          <span>${p.shortName || p.name} ${Math.round(p.cleanliness)}%</span>
         </button>
       `).join('')}
     </div>
@@ -463,7 +483,7 @@ function renderDegreaseStep() {
       const idx = Number(btn.dataset.partIdx);
       const item = session.degrease.parts[idx];
       btn.classList.toggle('done', item.stage === 'done');
-      btn.querySelector('span').textContent = `${item.name} ${Math.round(item.cleanliness)}%`;
+      btn.querySelector('span').textContent = `${item.shortName || item.name} ${Math.round(item.cleanliness)}%`;
     });
     const dipBtn = $('btnDegDip');
     const brushBtn = $('btnDegBrush');
@@ -892,6 +912,7 @@ function renderAssemblyStep() {
       }
       anim.boltFeedback = null;
       audio.boltPlace();
+      setMentor('assembly_select_bolt');
       renderAssemblyStep();
     });
   });
@@ -1361,6 +1382,8 @@ function renderPolishStep() {
   const tool = TOOL_MAP[pol.selectedToolId] || POLISH_TOOLS[0];
   const evalPol = evaluatePolishing(session);
   const showHint = machine.guided || pol.hintShownIds.includes(spot.id);
+  const nextStepId = session.steps[session.stepIndex + 1];
+  const nextStepLabel = nextStepId === 'vision' ? '画像検査カメラ設定へ' : '10,000個梱包テストへ';
 
   ws.innerHTML = `
     <div class="step-title-row">
@@ -1373,9 +1396,9 @@ function renderPolishStep() {
     ${pol.spots.length > 1 ? `
       <div class="control-row ${pol.spots.length === 3 ? 'cols-3' : ''}">
         ${pol.spots.map(s => `
-          <button type="button" class="tool-btn ${s.id === spot.id ? 'active' : ''} ${s.status === 'mirror_ok' ? 'done' : ''}" data-spot-id="${s.id}">
+          <button type="button" class="tool-btn ${s.id === spot.id ? 'active' : ''} ${s.status === 'mirror_ok' ? 'done' : ''}" data-spot-id="${s.id}" title="${s.name}">
             ${iconSvg(s.status === 'mirror_ok' ? 'check' : 'stone', 13)}
-            <span>${s.name} (${s.currentRa.toFixed(2)})</span>
+            <span>${s.shortName || s.name} (${s.currentRa.toFixed(2)})</span>
           </button>
         `).join('')}
       </div>
@@ -1404,7 +1427,7 @@ function renderPolishStep() {
     </div>
     <div class="footer-cta">
       <button type="button" class="primary-btn ${evalPol.allPassed ? 'success' : 'warn'}" id="btnPolNext">
-        <span>${evalPol.allPassed ? '鏡面研磨完了 — 10,000個梱包テストへ' : `未完了あり (${evalPol.completedCount}/${evalPol.totalSpots}) — そのまま次へ`}</span>
+        <span>${evalPol.allPassed ? `鏡面研磨完了 — ${nextStepLabel}` : `未完了あり (${evalPol.completedCount}/${evalPol.totalSpots}) — そのまま次へ`}</span>
       </button>
     </div>
   `;
@@ -1427,7 +1450,7 @@ function renderPolishStep() {
     const activeTool = TOOL_MAP[session.polish.selectedToolId];
     if (use3D) {
       wb3d.renderPolish(activeSpot, activeTool, anim.polishPos, anim.overcutFlash, now);
-      drawPolishHud(canvas, activeSpot, anim.overcutFlash);
+      drawPolishHud(canvas, activeSpot, anim.overcutFlash, activeTool);
     } else {
       drawPolishCanvas(canvas, activeSpot, activeTool, anim.polishPos, anim.sparks, anim.overcutFlash, now);
     }
@@ -1502,7 +1525,7 @@ function renderPolishStep() {
     }
     ws.querySelectorAll('[data-spot-id]').forEach(b => {
       const sp = session.polish.spots.find(s => s.id === b.dataset.spotId);
-      if (sp) b.querySelector('span').textContent = `${sp.name} (${sp.currentRa.toFixed(2)})`;
+      if (sp) b.querySelector('span').textContent = `${sp.shortName || sp.name} (${sp.currentRa.toFixed(2)})`;
     });
     renderStepRail();
   }
@@ -1516,7 +1539,7 @@ function renderPolishStep() {
       y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height))
     };
     anim.polishPos = lastPt;
-    canvas.setPointerCapture(ev.pointerId);
+    try { canvas.setPointerCapture(ev.pointerId); } catch {}
   });
   canvas.addEventListener('pointermove', ev => {
     if (!rubbing) return;
@@ -1568,7 +1591,284 @@ function renderPolishStep() {
 }
 
 // ============================================================
-// 工程6：10,000個エンボス梱包チャレンジ（稼働中ボタン連動＋NG超過リアルタイム警告）
+// 工程6：画像検査（ギャップカメラ）ティーチング＆限度見本判定確認（2〜5号機）
+// ============================================================
+function renderVisionStep() {
+  stopRaf();
+  const v = session.vision;
+  if (!v) {
+    goNextStep();
+    return;
+  }
+  const ev = evaluateVision(session);
+  const ws = $('stageWorkspace');
+  const tab = v.activeTab || 'optics';
+
+  if (!v.sampleTested && !ev.opticsVerified && tab === 'optics') {
+    setMentor('vision_start');
+  }
+
+  const lightCls = ev.lightStatus === 'ok' ? 'ok' : 'warn';
+  const focusCls = ev.focusStatus === 'ok' ? 'ok' : 'warn';
+  const roiCls = ev.roiAligned ? 'ok' : 'warn';
+  const thrCls = ev.thresholdStatus === 'optimal' ? 'ok' : 'warn';
+
+  let subPanelHtml = '';
+  if (tab === 'optics') {
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>リング照明・ピント調整（白飛び・暗すぎ厳禁）</span>
+          <span class="kpi-chip ${ev.opticsVerified ? 'ok' : 'warn'}" id="visOptChip">${ev.opticsVerified ? '光学 OK' : '調整中'}</span>
+        </div>
+        <div class="vision-slider-grid">
+          <div class="vision-slider-row">
+            <span class="vision-slider-label">照明</span>
+            <input id="visLightSlider" type="range" min="0" max="100" step="1" value="${v.lightLevel}" aria-label="リング照明輝度">
+            <span class="vision-val ${lightCls}" id="visLightVal">${v.lightLevel}%</span>
+          </div>
+          <div class="vision-slider-row">
+            <span class="vision-slider-label">ピント</span>
+            <input id="visFocusSlider" type="range" min="0" max="100" step="1" value="${v.focusLevel}" aria-label="カメラピント">
+            <span class="vision-val ${focusCls}" id="visFocusVal">${v.focusLevel}%</span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (tab === 'roi') {
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>検査枠（ROI）位置合わせ＆しきい値設定</span>
+          <span class="kpi-chip ${ev.roiVerified ? 'ok' : 'warn'}" id="visRoiChip">${ev.roiVerified ? 'ROI/閾値 OK' : '調整中'}</span>
+        </div>
+        <div class="vision-slider-grid">
+          <div class="vision-slider-row">
+            <span class="vision-slider-label">ROI枠</span>
+            <input id="visRoiSlider" type="range" min="0" max="100" step="1" value="${v.roiOffset}" aria-label="ROI検査枠位置">
+            <span class="vision-val ${roiCls}" id="visRoiVal">${v.roiOffset}</span>
+          </div>
+          <div class="vision-slider-row">
+            <span class="vision-slider-label">しきい値</span>
+            <input id="visThrSlider" type="range" min="0" max="100" step="1" value="${v.threshold}" aria-label="判定しきい値">
+            <span class="vision-val ${thrCls}" id="visThrVal">${v.threshold}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    const last = v.lastSampleResult;
+    const okChipCls = !last ? '' : last.okPassed ? 'ok' : 'ng';
+    const ngChipCls = !last ? '' : last.ngRejected ? 'ok' : 'ng';
+    const okText = !last ? '良品見本：未検査' : last.okPassed ? '良品見本：OK通過' : '良品見本：過検出NG!';
+    const ngText = !last ? '不良見本：未検査' : last.ngRejected ? '不良見本：NG排除' : '不良見本：見逃し流出!';
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>限度見本テスト（${v.specLabel}）</span>
+          <span class="kpi-chip ${v.sampleVerified ? 'ok' : last ? 'ng' : 'warn'}" id="visSampleChip">${v.sampleVerified ? '見本合格' : last ? '再調整要' : '未実施'}</span>
+        </div>
+        <div class="sample-verdict-row">
+          <div class="kpi-chip ${okChipCls}" style="text-align:center">${okText}</div>
+          <div class="kpi-chip ${ngChipCls}" style="text-align:center">${ngText}</div>
+        </div>
+        <button type="button" class="primary-btn ${v.sampleVerified ? 'success' : ''}" id="btnRunVisionSample" style="min-height:34px">
+          ${iconSvg('camera', 14)}<span>限度見本テスト実行（良品＋不良）</span>
+        </button>
+      </div>
+    `;
+  }
+
+  ws.innerHTML = `
+    <div class="step-title-row">
+      <h2>${stepHeadingText('vision')}</h2>
+      <span class="kpi-chip ${ev.passed ? 'ok' : 'warn'}" id="visKpi">${ev.passed ? 'カメラ設定 OK' : ev.statusLabel}</span>
+    </div>
+    <div class="canvas-frame compact">
+      <canvas id="visionCanvas" aria-label="ギャップカメラ画像検査モニター"></canvas>
+    </div>
+    <div class="step-controls">
+      <div class="sub-tabs" role="tablist">
+        <button type="button" class="sub-tab ${tab === 'optics' ? 'active' : ''} ${ev.opticsVerified ? 'done' : ''}" data-vis-tab="optics">①照明・ピント${ev.opticsVerified ? ' OK' : ''}</button>
+        <button type="button" class="sub-tab ${tab === 'roi' ? 'active' : ''} ${ev.roiVerified ? 'done' : ''}" data-vis-tab="roi">②枠・しきい値${ev.roiVerified ? ' OK' : ''}</button>
+        <button type="button" class="sub-tab ${tab === 'sample' ? 'active' : ''} ${v.sampleVerified ? 'done' : ''}" data-vis-tab="sample">③見本テスト${v.sampleVerified ? ' OK' : ''}</button>
+      </div>
+      ${subPanelHtml}
+    </div>
+    <div class="footer-cta">
+      <button type="button" class="primary-btn ${ev.passed ? 'success' : 'warn'}" id="btnVisNext">
+        <span>${ev.passed ? '画像検査OK — 10,000個梱包テストへ' : `未確認あり（${ev.statusLabel}）— そのまま次へ`}</span>
+      </button>
+    </div>
+  `;
+
+  const canvas = $('visionCanvas');
+  const use3D = mountStage3D(canvas);
+
+  function loop(now) {
+    if (screen !== 'work' || session.steps[session.stepIndex] !== 'vision') return;
+    const curEval = evaluateVision(session);
+    if (use3D) {
+      wb3d.renderVision(session.vision, anim.visionSampleMode, now);
+      drawVisionHud(canvas, session.vision, curEval, anim.visionSampleMode, now);
+    } else {
+      drawVisionCanvas(canvas, session.vision, curEval, anim.visionSampleMode, now);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+  rafId = requestAnimationFrame(loop);
+
+  const syncVisionBadges = () => {
+    const cur = evaluateVision(session);
+    const kpi = $('visKpi');
+    if (kpi) {
+      kpi.textContent = cur.passed ? 'カメラ設定 OK' : cur.statusLabel;
+      kpi.className = `kpi-chip ${cur.passed ? 'ok' : 'warn'}`;
+    }
+    const optTab = ws.querySelector('[data-vis-tab="optics"]');
+    if (optTab) {
+      optTab.classList.toggle('done', cur.opticsVerified);
+      optTab.textContent = `①照明・ピント${cur.opticsVerified ? ' OK' : ''}`;
+    }
+    const roiTab = ws.querySelector('[data-vis-tab="roi"]');
+    if (roiTab) {
+      roiTab.classList.toggle('done', cur.roiVerified);
+      roiTab.textContent = `②枠・しきい値${cur.roiVerified ? ' OK' : ''}`;
+    }
+    const sampleTab = ws.querySelector('[data-vis-tab="sample"]');
+    if (sampleTab) {
+      sampleTab.classList.toggle('done', cur.sampleVerified);
+      sampleTab.textContent = `③見本テスト${cur.sampleVerified ? ' OK' : ''}`;
+    }
+    const nextBtn = $('btnVisNext');
+    if (nextBtn) {
+      nextBtn.className = `primary-btn ${cur.passed ? 'success' : 'warn'}`;
+      nextBtn.querySelector('span').textContent = cur.passed
+        ? '画像検査OK — 10,000個梱包テストへ'
+        : `未確認あり（${cur.statusLabel}）— そのまま次へ`;
+    }
+    renderStepRail();
+    return cur;
+  };
+
+  ws.querySelectorAll('[data-vis-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      session.vision.activeTab = btn.dataset.visTab;
+      anim.visionSampleMode = 'live';
+      renderVisionStep();
+    });
+  });
+
+  const lightSlider = $('visLightSlider');
+  const focusSlider = $('visFocusSlider');
+  if (lightSlider && focusSlider) {
+    const onOpticsInput = () => {
+      audio.unlock();
+      const res = setVisionOptics(session, Number(lightSlider.value), Number(focusSlider.value));
+      audio.dialTick();
+      const lv = $('visLightVal');
+      const fv = $('visFocusVal');
+      const oc = $('visOptChip');
+      if (lv) {
+        lv.textContent = `${session.vision.lightLevel}%`;
+        lv.className = `vision-val ${res.lightStatus === 'ok' ? 'ok' : 'warn'}`;
+      }
+      if (fv) {
+        fv.textContent = `${session.vision.focusLevel}%`;
+        fv.className = `vision-val ${res.focusStatus === 'ok' ? 'ok' : 'warn'}`;
+      }
+      if (oc) {
+        oc.textContent = res.opticsVerified ? '光学 OK' : '調整中';
+        oc.className = `kpi-chip ${res.opticsVerified ? 'ok' : 'warn'}`;
+      }
+      syncVisionBadges();
+    };
+    const onOpticsChange = () => {
+      const cur = evaluateVision(session);
+      if (cur.lightStatus === 'dark') setMentor('vision_too_dark');
+      else if (cur.lightStatus === 'overexposed') setMentor('vision_overexposed');
+      else if (cur.focusStatus !== 'ok') setMentor('vision_blur');
+      else {
+        audio.boltTorqueOk();
+        setMentor('vision_optics_ok');
+      }
+    };
+    lightSlider.addEventListener('input', onOpticsInput);
+    focusSlider.addEventListener('input', onOpticsInput);
+    lightSlider.addEventListener('change', onOpticsChange);
+    focusSlider.addEventListener('change', onOpticsChange);
+  }
+
+  const roiSlider = $('visRoiSlider');
+  const thrSlider = $('visThrSlider');
+  if (roiSlider && thrSlider) {
+    const onRoiInput = () => {
+      audio.unlock();
+      const res = setVisionRoiThreshold(session, Number(roiSlider.value), Number(thrSlider.value));
+      audio.dialTick();
+      const rv = $('visRoiVal');
+      const tv = $('visThrVal');
+      const rc = $('visRoiChip');
+      if (rv) {
+        rv.textContent = String(session.vision.roiOffset);
+        rv.className = `vision-val ${res.roiAligned ? 'ok' : 'warn'}`;
+      }
+      if (tv) {
+        tv.textContent = String(session.vision.threshold);
+        tv.className = `vision-val ${res.thresholdStatus === 'optimal' ? 'ok' : 'warn'}`;
+      }
+      if (rc) {
+        rc.textContent = res.roiVerified ? 'ROI/閾値 OK' : '調整中';
+        rc.className = `kpi-chip ${res.roiVerified ? 'ok' : 'warn'}`;
+      }
+      syncVisionBadges();
+    };
+    const onRoiChange = () => {
+      const cur = evaluateVision(session);
+      if (!cur.roiAligned) setMentor('vision_roi_off');
+      else if (cur.thresholdStatus === 'loose') setMentor('vision_threshold_loose');
+      else if (cur.thresholdStatus === 'strict') setMentor('vision_threshold_strict');
+      else {
+        audio.boltTorqueOk();
+        setMentor('vision_roi_ok');
+      }
+    };
+    roiSlider.addEventListener('input', onRoiInput);
+    thrSlider.addEventListener('input', onRoiInput);
+    roiSlider.addEventListener('change', onRoiChange);
+    thrSlider.addEventListener('change', onRoiChange);
+  }
+
+  const sampleBtn = $('btnRunVisionSample');
+  if (sampleBtn) {
+    sampleBtn.addEventListener('click', () => {
+      audio.unlock();
+      if (anim.visionSampleTimer) {
+        clearTimeout(anim.visionSampleTimer);
+        anim.visionSampleTimer = 0;
+      }
+      const res = runVisionSampleTest(session);
+      anim.visionSampleMode = 'bad';
+      anim.visionSampleTimer = setTimeout(() => {
+        anim.visionSampleMode = res.passed ? 'good' : 'bad';
+      }, 900);
+
+      if (res.passed) {
+        audio.boltTorqueOk();
+        setMentor('vision_sample_pass');
+      } else {
+        audio.boltTorqueBad();
+        setMentor(`vision_${res.reason}`);
+      }
+      renderVisionStep();
+    });
+  }
+
+  $('btnVisNext').addEventListener('click', goNextStep);
+}
+
+// ============================================================
+// 工程7：10,000個エンボス梱包チャレンジ（稼働中ボタン連動＋NG超過リアルタイム警告）
 // ============================================================
 function renderEmbossStep() {
   stopRaf();
@@ -1582,6 +1882,7 @@ function renderEmbossStep() {
   const asm = evaluateAssembly(session);
   const hg = evaluateHeightGap(session);
   const pol = evaluatePolishing(session);
+  const vis = evaluateVision(session);
   const unitIds = machine.assemblyUnits.map(u => u.id);
 
   ws.innerHTML = `
@@ -1602,11 +1903,12 @@ function renderEmbossStep() {
           <div class="progress-fill" id="embossBar" style="width:0%"></div>
         </div>
       </div>
-      <div class="control-row">
+      <div class="emboss-kpi-grid">
         <div class="kpi-chip ${deg.allClean ? 'ok' : 'warn'}">脱脂 ${deg.rate.toFixed(0)}%</div>
         <div class="kpi-chip ${asm.allOptimal ? 'ok' : 'warn'}">締結 ${asm.completedCount}/${asm.totalUnits}</div>
-        ${hg.applicable ? `<div class="kpi-chip ${hg.passed ? 'ok' : 'warn'}">高さ/隙間 ${hg.passed ? 'OK' : '要注意'}</div>` : ''}
+        ${hg.applicable ? `<div class="kpi-chip ${hg.passed ? 'ok' : 'warn'}">高さ ${hg.passed ? 'OK' : '要注意'}</div>` : ''}
         <div class="kpi-chip ${pol.allPassed ? 'ok' : 'warn'}">研磨 ${pol.allPassed ? '鏡面OK' : `${pol.completedCount}/${pol.totalSpots}`}</div>
+        ${vis.applicable ? `<div class="kpi-chip ${vis.passed ? 'ok' : 'warn'}" id="embossVisionKpi">画像 ${vis.passed ? 'OK' : vis.statusLabel}</div>` : ''}
       </div>
     </div>
     <div class="footer-cta">
