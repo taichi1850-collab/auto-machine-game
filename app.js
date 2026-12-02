@@ -1,4 +1,4 @@
-// 自動機組み立てゲーム v0.2.0 メインコントローラ（100dvh 1画面完結・タッチ＆マウス両対応）
+// 自動機組み立てゲーム v0.3.0 メインコントローラ（軽量3Dクリーンルーム作業台＋2Dフォールバック・100dvh 1画面完結）
 import {
   APP_VERSION,
   BLOCK_GAUGE_PIECES,
@@ -43,15 +43,22 @@ import {
 } from './engine.js';
 import {
   drawAssemblyCanvas,
+  drawAssemblyHud,
   drawDegreaseCanvas,
+  drawDegreaseHud,
   drawEmbossCanvas,
+  drawEmbossHud,
   drawMicroscopeCanvas,
+  drawMicroscopeHud,
+  drawPickDialHud,
   drawPickGaugeCanvas,
   drawPolishCanvas,
+  drawPolishHud,
   iconSvg,
   renderBlueprintSvg,
   renderHikichiSvg
 } from './renderer.js';
+import { createWorkbench3D } from './renderer-3d.js';
 import { createAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -80,12 +87,24 @@ function saveStorage(data) {
 const store = loadStorage();
 const audio = createAudio(store.mute);
 
+let wb3d = null;
 let session = null;
 let screen = 'title';
 let rafId = 0;
 let timerInterval = 0;
 let lastTickMs = 0;
 let activeRefTab = 'tools';
+
+function mountStage3D(canvas) {
+  const frame = canvas?.parentElement;
+  if (wb3d && wb3d.available && frame) {
+    wb3d.mountInto(frame);
+    frame.dataset.renderMode = '3d';
+    return true;
+  }
+  if (frame) frame.dataset.renderMode = '2d';
+  return false;
+}
 
 const anim = {
   degreasePos: null,
@@ -403,9 +422,16 @@ function renderDegreaseStep() {
   `;
 
   const canvas = $('degCanvas');
+  stopRaf();
+  const use3D = mountStage3D(canvas);
+
   const redraw = () => {
     const p = session.degrease.parts[session.degrease.activePartIndex];
-    drawDegreaseCanvas(canvas, p, session.degrease.selectedTool, anim.degreasePos, anim.degreaseTrail);
+    if (!use3D) {
+      drawDegreaseCanvas(canvas, p, session.degrease.selectedTool, anim.degreasePos, anim.degreaseTrail);
+    } else {
+      drawDegreaseHud(canvas, p, session.degrease.selectedTool, anim.degreasePos);
+    }
     const s = evaluateDegrease(session);
     const kpi = $('degKpi');
     if (kpi) {
@@ -437,6 +463,17 @@ function renderDegreaseStep() {
     }
     renderStepRail();
   };
+
+  if (use3D) {
+    const loop3D = now => {
+      if (screen !== 'work' || session.steps[session.stepIndex] !== 'degrease') return;
+      const p = session.degrease.parts[session.degrease.activePartIndex];
+      wb3d.renderDegrease(p, session.degrease.selectedTool, anim.degreasePos, now);
+      drawDegreaseHud(canvas, p, session.degrease.selectedTool, anim.degreasePos);
+      rafId = requestAnimationFrame(loop3D);
+    };
+    rafId = requestAnimationFrame(loop3D);
+  }
 
   let dragging = false;
   let lastPt = null;
@@ -619,18 +656,22 @@ function renderAssemblyStep() {
 
   const canvas = $('asmCanvas');
   stopRaf();
+  const use3D = mountStage3D(canvas);
   anim.torqueRunning = false;
   anim.torqueValue = activeUnit?.bolted ? activeUnit.torque : 6;
   anim.torqueDir = 1;
   anim.wrenchAngle = 0;
 
-  function loop() {
+  let lastFrameMs = performance.now();
+  function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'assembly') return;
+    const dtSec = Math.min(0.08, Math.max(0.004, (now - lastFrameMs) / 1000));
+    lastFrameMs = now;
     if (anim.torqueRunning) {
-      // 適正帯に近づくほど少し重くなるリアル締付カーブ
-      const speed = anim.torqueValue > 62 ? 0.92 : 1.45;
-      anim.torqueValue += anim.torqueDir * speed;
-      anim.wrenchAngle += 0.14 * anim.torqueDir;
+      // 適正帯に近づくほど少し重くなるリアル締付カーブ（リフレッシュレート非依存）
+      const ratePerSec = anim.torqueValue > 62 ? 55 : 86;
+      anim.torqueValue += anim.torqueDir * ratePerSec * dtSec;
+      anim.wrenchAngle += 8.4 * dtSec * anim.torqueDir;
       if (anim.torqueValue >= 100) {
         anim.torqueValue = 100;
         anim.torqueDir = -1;
@@ -638,13 +679,17 @@ function renderAssemblyStep() {
         anim.torqueValue = 6;
         anim.torqueDir = 1;
       }
-      const now = performance.now();
       if (now - anim.lastTorqueTick > 95) {
         anim.lastTorqueTick = now;
         audio.boltTurnTick(anim.torqueValue / 100);
       }
     }
-    drawAssemblyCanvas(canvas, session.assembly, expected, machine.guided, anim.torqueValue, anim.torqueRunning, anim.wrenchAngle);
+    if (use3D) {
+      wb3d.renderAssembly(session.assembly, expected, machine.guided, anim.torqueValue, anim.torqueRunning, anim.wrenchAngle, now);
+      drawAssemblyHud(canvas, session.assembly, anim.torqueValue, anim.torqueRunning);
+    } else {
+      drawAssemblyCanvas(canvas, session.assembly, expected, machine.guided, anim.torqueValue, anim.torqueRunning, anim.wrenchAngle);
+    }
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -808,14 +853,20 @@ function renderHeightGapStep() {
 
   const canvas = $('pickCanvas');
   stopRaf();
-  function loop() {
+  const use3D = mountStage3D(canvas);
+  function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'height_gap') return;
     const curErr = computeHeightError(session.heightGap.currentHeightMm, session.heightGap.targetHeightMm);
     // 滑らかな慣性ダンピング針
     anim.pickDisplayError += (curErr.errorMm - anim.pickDisplayError) * 0.24;
     if (Math.abs(curErr.errorMm - anim.pickDisplayError) < 0.0002) anim.pickDisplayError = curErr.errorMm;
     if (anim.gapSlideProgress < 1) anim.gapSlideProgress = Math.min(1, anim.gapSlideProgress + 0.09);
-    drawPickGaugeCanvas(canvas, session.heightGap, anim.pickDisplayError, curErr.withinTolerance, anim.gapSlideProgress);
+    if (use3D) {
+      wb3d.renderHeightGap(session.heightGap, anim.pickDisplayError, anim.gapSlideProgress, now);
+      drawPickDialHud(canvas, session.heightGap, anim.pickDisplayError, curErr.withinTolerance);
+    } else {
+      drawPickGaugeCanvas(canvas, session.heightGap, anim.pickDisplayError, curErr.withinTolerance, anim.gapSlideProgress);
+    }
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -947,10 +998,16 @@ function renderInspectStep() {
 
   const canvas = $('microCanvas');
   stopRaf();
+  const use3D = mountStage3D(canvas);
   function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'inspect') return;
     if (anim.microPickAnim < 1) anim.microPickAnim = Math.min(1, anim.microPickAnim + 0.08);
-    drawMicroscopeCanvas(canvas, machine, session.inspect, now, anim.microPickAnim);
+    if (use3D) {
+      wb3d.renderInspect(session.inspect, anim.microPickAnim, now);
+      drawMicroscopeHud(canvas, machine, session.inspect, now);
+    } else {
+      drawMicroscopeCanvas(canvas, machine, session.inspect, now, anim.microPickAnim);
+    }
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -1137,6 +1194,7 @@ function renderPolishStep() {
 
   const canvas = $('polishCanvas');
   stopRaf();
+  const use3D = mountStage3D(canvas);
   function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'polish') return;
     for (let i = anim.sparks.length - 1; i >= 0; i--) {
@@ -1149,7 +1207,12 @@ function renderPolishStep() {
     if (anim.overcutFlash > 0) anim.overcutFlash = Math.max(0, anim.overcutFlash - 0.05);
     const activeSpot = session.polish.spots.find(s => s.id === session.polish.activeSpotId) || session.polish.spots[0];
     const activeTool = TOOL_MAP[session.polish.selectedToolId];
-    drawPolishCanvas(canvas, activeSpot, activeTool, anim.polishPos, anim.sparks, anim.overcutFlash, now);
+    if (use3D) {
+      wb3d.renderPolish(activeSpot, activeTool, anim.polishPos, anim.overcutFlash, now);
+      drawPolishHud(canvas, activeSpot, anim.overcutFlash);
+    } else {
+      drawPolishCanvas(canvas, activeSpot, activeTool, anim.polishPos, anim.sparks, anim.overcutFlash, now);
+    }
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -1173,6 +1236,9 @@ function renderPolishStep() {
     const prevStatus = activeSpot.status;
     const res = applyPolishStroke(session, activeSpot.id, session.polish.selectedToolId, Math.min(0.95, dist * 1.8));
     audio.polishStroke(session.polish.selectedToolId);
+    if (use3D) {
+      wb3d.emitPolishSparks(x, y, session.polish.selectedToolId);
+    }
 
     const sparkColor = session.polish.selectedToolId === 'bench_grinder'
       ? '#4ade80'
@@ -1327,16 +1393,39 @@ function renderEmbossStep() {
   `;
 
   const canvas = $('embossCanvas');
+  stopRaf();
+  const use3D = mountStage3D(canvas);
   anim.embossRunning = false;
   anim.embossCount = 0;
   anim.embossDefects = 0;
   anim.embossTapeOffset = 0;
   anim.embossPulse = 'ok';
-  drawEmbossCanvas(canvas, 0, EMBOSS_TARGET_COUNT, 0, 0, 'ok');
+
+  const drawFrame = now => {
+    if (use3D) {
+      wb3d.renderEmboss(anim.embossCount, EMBOSS_TARGET_COUNT, anim.embossTapeOffset, anim.embossPulse, anim.embossRunning, now);
+      drawEmbossHud(canvas, anim.embossCount, EMBOSS_TARGET_COUNT, anim.embossDefects);
+    } else {
+      drawEmbossCanvas(canvas, anim.embossCount, EMBOSS_TARGET_COUNT, anim.embossDefects, anim.embossTapeOffset, anim.embossPulse);
+    }
+  };
+
+  if (use3D) {
+    const idleLoop = now => {
+      if (screen !== 'work' || session.steps[session.stepIndex] !== 'emboss' || anim.embossRunning) return;
+      anim.embossTapeOffset += 0.35;
+      drawFrame(now);
+      rafId = requestAnimationFrame(idleLoop);
+    };
+    rafId = requestAnimationFrame(idleLoop);
+  } else {
+    drawFrame(performance.now());
+  }
 
   $('btnRunEmboss').addEventListener('click', () => {
     if (anim.embossRunning) return;
     audio.unlock();
+    stopRaf();
     const result = simulateEmbossRun(session, EMBOSS_TARGET_COUNT, session.seed + Math.round(session.elapsedSec));
     anim.embossRunning = true; // 稼働アニメ中は納期タイマー自動一時停止
     anim.embossResult = result;
@@ -1366,7 +1455,7 @@ function renderEmbossStep() {
         audio.embossTick(anim.embossPulse === 'ng');
       }
 
-      drawEmbossCanvas(canvas, curCount, EMBOSS_TARGET_COUNT, curDefects, anim.embossTapeOffset, anim.embossPulse);
+      drawFrame(now);
       $('embossCountText').textContent = `${String(curCount).padStart(5, '0')} / 10,000個（NG ${curDefects}）`;
       const bar = $('embossBar');
       bar.style.width = `${(curCount / EMBOSS_TARGET_COUNT) * 100}%`;
@@ -1551,6 +1640,16 @@ function mountModals() {
 // 初期化
 // ============================================================
 function init() {
+  const force2D = new URLSearchParams(window.location.search).get('mode') === '2d';
+  if (!force2D) {
+    try {
+      wb3d = createWorkbench3D();
+    } catch {
+      wb3d = null;
+    }
+  }
+  $('app').dataset.renderMode = wb3d?.available ? '3d' : '2d';
+
   $('brandCompany').textContent = COMPANY.shortName;
   $('brandSub').textContent = COMPANY.shortDivision;
   $('versionPill').textContent = APP_VERSION;

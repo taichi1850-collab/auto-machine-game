@@ -1420,3 +1420,382 @@ export function drawEmbossCanvas(canvas, progressCount, targetCount, defectCount
   ctx.font = '700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.fillText(`NG: ${defectCount} (${ratePct.toFixed(2)}%)  [LIMIT <= 1.00%]`, 10, height - 9);
 }
+
+// ============================================================
+// v0.3.0 3Dワークベンチ重ね合わせ用 透過2D計器HUDヘルパー群
+// （WebGL 3Dキャンバス上に高精細ダイヤル・レチクル・数値バーを重ね描画）
+// ============================================================
+function drawHudPill(ctx, x, y, text, color = '#e2e8f0', font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace', align = 'left') {
+  ctx.save();
+  ctx.font = font;
+  const tw = ctx.measureText(text).width;
+  const padX = 6;
+  const boxW = tw + padX * 2;
+  const boxH = 17;
+  const bx = align === 'right' ? x - boxW : align === 'center' ? x - boxW / 2 : x;
+  const by = y - 12;
+  ctx.fillStyle = 'rgba(7, 13, 21, 0.78)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, boxW, boxH, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.fillText(text, bx + padX, y);
+  ctx.restore();
+}
+
+export function drawDegreaseHud(canvas, part, selectedTool, pointerPos = null) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  drawHudPill(ctx, 8, 17, `${part.name} [${part.material}]`, '#e2e8f0');
+  drawHudPill(ctx, width - 8, 17, '3D WORKBENCH', '#38bdf8', '700 9px ui-monospace, monospace', 'right');
+
+  const statusColor = part.cleanliness >= 98 ? '#22c55e' : part.sprayed >= 60 ? '#38bdf8' : '#f59e0b';
+  const status = part.cleanliness >= 98
+    ? 'CLEAN 100% (OK)'
+    : `MIST ${Math.round(part.sprayed)}%  |  WIPE ${Math.round(part.cleanliness)}%`;
+  drawHudPill(ctx, 8, height - 7, status, statusColor);
+
+  if (pointerPos && selectedTool === 'isosol') {
+    const px = pointerPos.x * width;
+    const py = pointerPos.y * height;
+    const mist = ctx.createRadialGradient(px, py, 2, px, py, 28);
+    mist.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
+    mist.addColorStop(0.6, 'rgba(56, 189, 248, 0.2)');
+    mist.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = mist;
+    ctx.beginPath();
+    ctx.arc(px, py, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export function drawAssemblyHud(canvas, assembly, torqueValue, torqueRunning) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  // 上部コンパクト進捗ドット（POS-1..N の状態）
+  const units = assembly.units;
+  const pillW = Math.min(40, (width - 20) / units.length - 3);
+  const startX = 10;
+  units.forEach((u, idx) => {
+    const px = startX + idx * (pillW + 3);
+    const py = 6;
+    const isActive = assembly.activeUnitId === u.id;
+    ctx.fillStyle = u.bolted
+      ? (u.torqueStatus === 'optimal' ? 'rgba(20, 83, 45, 0.82)' : 'rgba(120, 53, 15, 0.82)')
+      : u.placed
+        ? 'rgba(14, 60, 96, 0.84)'
+        : 'rgba(9, 15, 24, 0.72)';
+    ctx.strokeStyle = isActive
+      ? '#38bdf8'
+      : u.bolted
+        ? (u.torqueStatus === 'optimal' ? '#22c55e' : '#f59e0b')
+        : 'rgba(100, 116, 139, 0.45)';
+    ctx.lineWidth = isActive ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, 15, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = u.bolted ? '#e2e8f0' : u.placed ? '#7dd3fc' : '#64748b';
+    ctx.font = '700 8px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`P${idx + 1}`, px + pillW / 2, py + 10.5);
+  });
+
+  // 下部トルクバー（透過パネル付き）
+  const barX = 12;
+  const barY = height - 22;
+  const barW = width - 24;
+  const barH = 14;
+  ctx.fillStyle = 'rgba(7, 13, 21, 0.8)';
+  ctx.beginPath();
+  ctx.roundRect(barX - 4, barY - 16, barW + 8, barH + 20, 5);
+  ctx.fill();
+
+  ctx.fillStyle = '#091019';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  const optX = barX + barW * (TORQUE_OPTIMAL_MIN / 100);
+  const optW = barW * ((TORQUE_OPTIMAL_MAX - TORQUE_OPTIMAL_MIN) / 100);
+  ctx.fillStyle = 'rgba(34, 197, 94, 0.36)';
+  ctx.fillRect(optX, barY + 1, optW, barH - 2);
+  ctx.strokeStyle = '#22c55e';
+  ctx.strokeRect(optX, barY + 1, optW, barH - 2);
+
+  const overX = barX + barW * (TORQUE_OPTIMAL_MAX / 100);
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+  ctx.fillRect(overX, barY + 1, barW - (overX - barX) - 1, barH - 2);
+
+  const curX = barX + barW * (Math.min(100, Math.max(0, torqueValue)) / 100);
+  ctx.fillStyle = torqueRunning ? '#38bdf8' : '#f1f5f9';
+  ctx.fillRect(curX - 2, barY - 2, 4, barH + 4);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 9.5px ui-monospace, monospace';
+  ctx.fillText(`PB HEX TORQUE [OK: 68-86%]  ${Math.round(torqueValue)}%`, barX, barY - 4);
+}
+
+export function drawPickDialHud(canvas, heightGap, displayErrorMm, withinTolerance) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  const activeTab = heightGap.activeTab || 'block';
+  const sumMm = (heightGap.selectedBlocks || []).reduce((a, b) => a + b, 0);
+
+  if (activeTab === 'gap') {
+    drawHudPill(ctx, 8, 17, `RAIL GAP: ${heightGap.targetGapMm.toFixed(2)}mm`, '#e2e8f0');
+    const st = heightGap.gapStatus;
+    const msg = heightGap.testedGapMm === null
+      ? 'シック番手を選択'
+      : st === 'just'
+        ? 'JUST FIT (OK)'
+        : st === 'tight'
+          ? 'BLOCKED (NG)'
+          : 'LOOSE (スカスカ)';
+    const col = st === 'just' ? '#22c55e' : st === 'tight' ? '#ef4444' : '#f59e0b';
+    drawHudPill(ctx, 8, height - 7, msg, col);
+  } else {
+    drawHudPill(ctx, 8, 17, `REF ${heightGap.targetHeightMm.toFixed(2)}mm`, '#cbd5e1');
+    drawHudPill(ctx, 8, 37, `BLK ${sumMm.toFixed(2)}mm`, heightGap.blockVerified ? '#22c55e' : '#f59e0b');
+  }
+
+  // 右側：てこ式ダイヤルゲージ「ピック」精密文字盤（透過オーバレイ）
+  const r = Math.min(width * 0.22, height * 0.43);
+  const cx = width - r - 12;
+  const cy = height * 0.51;
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = withinTolerance ? '#22c55e' : '#38bdf8';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(8, 14, 22, 0.94)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  const angleFor = mm => {
+    const clamped = Math.max(-0.1, Math.min(0.1, mm));
+    return -Math.PI / 2 + (clamped / 0.1) * (Math.PI * 0.78);
+  };
+  ctx.strokeStyle = 'rgba(34, 197, 94, 0.58)';
+  ctx.lineWidth = 6.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 6.5, angleFor(-HEIGHT_TOLERANCE_MM), angleFor(HEIGHT_TOLERANCE_MM));
+  ctx.stroke();
+
+  for (let i = -10; i <= 10; i++) {
+    const a = angleFor(i * 0.01);
+    const major = i % 5 === 0;
+    const inner = r - (major ? 11 : 7.5);
+    ctx.strokeStyle = i === 0 ? '#22c55e' : major ? '#e2e8f0' : '#64748b';
+    ctx.lineWidth = i === 0 ? 2 : major ? 1.3 : 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 8px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('0.01mm', cx, cy - r * 0.34);
+
+  const needleAngle = angleFor(displayErrorMm);
+  ctx.strokeStyle = withinTolerance ? '#22c55e' : '#ef4444';
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(needleAngle) * (r * 0.18), cy - Math.sin(needleAngle) * (r * 0.18));
+  ctx.lineTo(cx + Math.cos(needleAngle) * (r - 8), cy + Math.sin(needleAngle) * (r - 8));
+  ctx.stroke();
+
+  ctx.fillStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = withinTolerance ? '#22c55e' : '#f59e0b';
+  ctx.font = '700 10.5px ui-monospace, monospace';
+  const sign = displayErrorMm >= 0 ? '+' : '';
+  ctx.fillText(`${sign}${displayErrorMm.toFixed(3)}mm`, cx, cy + r * 0.48);
+}
+
+export function drawMicroscopeHud(canvas, machine, inspect, nowMs = 0) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  if (!inspect.connectorPicked) {
+    drawHudPill(ctx, 8, 17, '3D CONVEYOR LINE', '#38bdf8');
+    drawHudPill(ctx, width / 2, height - 8, 'ピンセットで採取して顕微鏡へ', '#e2e8f0', '700 10px system-ui, sans-serif', 'center');
+    return;
+  }
+
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(width, height) * 0.46;
+
+  // 接眼レンズ外周のダークマスク（中央円内は3Dコネクタが透過表示）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2, true);
+  ctx.fillStyle = 'rgba(5, 9, 15, 0.92)';
+  ctx.fill('evenodd');
+  ctx.restore();
+
+  // 接眼レンズ内：エンジン判定座標と完全一致する傷マーク＆発見ロックオンリング
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  const zoomScale = inspect.zoom === 80 ? 2.15 : inspect.zoom === 40 ? 1.45 : 1.0;
+  const offsetX = (0.5 - inspect.viewX) * width * 0.7 * zoomScale;
+  const offsetY = (0.5 - inspect.viewY) * height * 0.7 * zoomScale;
+
+  ctx.save();
+  ctx.translate(cx + offsetX, cy + offsetY);
+  ctx.scale(zoomScale, zoomScale);
+  ctx.translate(-cx, -cy);
+
+  for (const defect of machine.defects) {
+    const dx = defect.x * width;
+    const dy = defect.y * height;
+    const found = inspect.foundDefectIds.includes(defect.id);
+    const vis = inspect.zoom >= defect.minZoom ? 1.0 : 0.38;
+
+    ctx.save();
+    if (defect.partType === 'housing') {
+      ctx.strokeStyle = `rgba(241, 245, 249, ${0.92 * vis})`;
+      ctx.lineWidth = inspect.zoom >= 40 ? 2.2 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(dx - 15, dy - 5);
+      ctx.lineTo(dx + 14, dy + 6);
+      ctx.moveTo(dx - 10, dy);
+      ctx.lineTo(dx + 9, dy + 8);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.95 * vis})`;
+      ctx.lineWidth = inspect.zoom >= 80 ? 1.8 : 0.9;
+      ctx.beginPath();
+      ctx.moveTo(dx - 12, dy - 3);
+      ctx.lineTo(dx + 13, dy + 4);
+      ctx.stroke();
+      if (inspect.zoom >= 80) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(dx - 12, dy - 4);
+        ctx.lineTo(dx + 13, dy + 3);
+        ctx.stroke();
+      }
+    }
+
+    if (found) {
+      const pulse = 1 + Math.sin(nowMs * 0.006) * 0.08;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 15 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 光学レチクル十字線
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, cy);
+  ctx.lineTo(cx + radius, cy);
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx, cy + radius);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  drawHudPill(ctx, 8, 17, `MAG ${inspect.zoom}x`, '#38bdf8');
+  const scaleUm = inspect.zoom === 80 ? '50um' : inspect.zoom === 40 ? '100um' : '200um';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 10px ui-monospace, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(scaleUm, width - 10, height - 10);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(width - 46, height - 5);
+  ctx.lineTo(width - 10, height - 5);
+  ctx.stroke();
+}
+
+export function drawPolishHud(canvas, spot, overcutFlash = 0) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  const raCol = spot.status === 'mirror_ok' ? '#22c55e' : spot.status === 'overcut' ? '#ef4444' : '#e2e8f0';
+  drawHudPill(ctx, 8, 17, `Ra ${spot.currentRa.toFixed(2)}um -> <= ${spot.targetRa.toFixed(2)}um`, raCol);
+
+  const barX = 12;
+  const barY = height - 16;
+  const barW = width - 24;
+  const barH = 9;
+  const wearPct = Math.min(1, spot.wearUm / spot.maxWearUm);
+
+  ctx.fillStyle = 'rgba(7, 13, 21, 0.8)';
+  ctx.beginPath();
+  ctx.roundRect(barX - 4, barY - 15, barW + 8, barH + 19, 5);
+  ctx.fill();
+
+  ctx.fillStyle = '#091019';
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = wearPct > 0.8 ? '#ef4444' : wearPct > 0.55 ? '#f59e0b' : '#38bdf8';
+  ctx.fillRect(barX, barY, barW * wearPct, barH);
+  ctx.strokeStyle = '#334155';
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.fillStyle = wearPct > 0.8 ? '#ef4444' : '#cbd5e1';
+  ctx.font = '700 9px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`STOCK REMOVED: ${spot.wearUm.toFixed(1)} / ${spot.maxWearUm.toFixed(1)} um`, barX, barY - 3);
+
+  if (overcutFlash > 0) {
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.32 * overcutFlash})`;
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, width - 4, height - 4);
+  }
+}
+
+export function drawEmbossHud(canvas, progressCount, targetCount, defectCount) {
+  const { ctx, width, height } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, width, height);
+
+  const ratePct = progressCount > 0 ? (defectCount / progressCount) * 100 : 0;
+  drawHudPill(ctx, 8, 17, `COUNT: ${String(progressCount).padStart(5, '0')} / ${targetCount.toLocaleString()}`, '#f1f5f9', '700 11px ui-monospace, SFMono-Regular, Menlo, monospace');
+  drawHudPill(ctx, 8, height - 7, `NG: ${defectCount} (${ratePct.toFixed(2)}%)  [LIMIT <= 1.00%]`, ratePct > 1.0 ? '#ef4444' : '#22c55e', '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace');
+}
+

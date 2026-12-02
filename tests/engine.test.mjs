@@ -30,8 +30,8 @@ import {
 } from '../engine.js';
 import { COMPANY, MACHINES, TOOLS, UNIT_CATALOG } from '../machines-data.js';
 
-test('v0.2.0 metadata, 7 industry-standard units (including parts feeder), 14 tools, and storage compatibility', () => {
-  assert.equal(APP_VERSION, 'v0.2.0');
+test('v0.3.0 metadata, 7 industry-standard units (including parts feeder), 14 tools, and storage compatibility', () => {
+  assert.equal(APP_VERSION, 'v0.3.0');
   assert.equal(STORAGE_KEY, 'matsue_precision_auto_machine_v010');
   assert.equal(COMPANY.name, '松江精密工業株式会社');
   assert.equal(COMPANY.mentor.name, 'ヒキチ先輩');

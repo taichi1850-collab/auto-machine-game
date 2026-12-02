@@ -1,6 +1,6 @@
-// アプリケーション定数・バージョン設定（v0.2.0）
-export const APP_VERSION = 'v0.2.0';
-// v0.1.0 との localStorage 保存互換を維持
+// アプリケーション定数・バージョン設定（v0.3.0）
+export const APP_VERSION = 'v0.3.0';
+// v0.1.0 / v0.2.0 との localStorage 保存互換を維持
 export const STORAGE_KEY = 'matsue_precision_auto_machine_v010';
 
 export const EMBOSS_TARGET_COUNT = 10000;
