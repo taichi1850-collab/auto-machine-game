@@ -1,8 +1,9 @@
-// 自動機組み立てゲーム メインコントローラ（タッチ＆マウス両対応・localStorage保存）
+// 自動機組み立てゲーム v0.2.0 メインコントローラ（100dvh 1画面完結・タッチ＆マウス両対応）
 import {
   APP_VERSION,
   BLOCK_GAUGE_PIECES,
   EMBOSS_TARGET_COUNT,
+  REORDER_TIME_PENALTY_SEC,
   STEP_META,
   STORAGE_KEY,
   THICKNESS_GAUGE_BLADES
@@ -14,7 +15,8 @@ import {
   MACHINE_MAP,
   POLISH_TOOLS,
   TOOLS,
-  TOOL_MAP
+  TOOL_MAP,
+  UNIT_CATALOG
 } from './machines-data.js';
 import {
   adjustPickHeight,
@@ -27,6 +29,8 @@ import {
   evaluateDegrease,
   evaluateHeightGap,
   evaluatePolishing,
+  evaluateShiftClock,
+  nextExpectedUnit,
   placeAssemblyUnit,
   resetOvercutSpot,
   selectCauseForDefect,
@@ -34,6 +38,7 @@ import {
   setPickHeight,
   simulateEmbossRun,
   testThicknessGauge,
+  tickWorkTime,
   tightenUnitBolt
 } from './engine.js';
 import {
@@ -44,6 +49,7 @@ import {
   drawPickGaugeCanvas,
   drawPolishCanvas,
   iconSvg,
+  renderBlueprintSvg,
   renderHikichiSvg
 } from './renderer.js';
 import { createAudio } from './audio.js';
@@ -55,10 +61,11 @@ function loadStorage() {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     return {
       mute: raw.mute === true,
+      timerEnabled: raw.timerEnabled !== false,
       records: raw.records && typeof raw.records === 'object' ? raw.records : {}
     };
   } catch {
-    return { mute: false, records: {} };
+    return { mute: false, timerEnabled: true, records: {} };
   }
 }
 
@@ -77,13 +84,20 @@ let session = null;
 let screen = 'title';
 let rafId = 0;
 let timerInterval = 0;
+let lastTickMs = 0;
+let activeRefTab = 'tools';
 
-// アニメーション用一時状態
 const anim = {
+  degreasePos: null,
   degreaseTrail: [],
   torqueRunning: false,
   torqueValue: 0,
   torqueDir: 1,
+  wrenchAngle: 0,
+  lastTorqueTick: 0,
+  pickDisplayError: 0,
+  gapSlideProgress: 1,
+  microPickAnim: 1,
   polishPos: null,
   sparks: [],
   overcutFlash: 0,
@@ -116,7 +130,15 @@ function updateMuteUi() {
   const muted = audio.isMuted();
   const btn = $('btnMute');
   btn.setAttribute('aria-pressed', String(muted));
-  btn.innerHTML = `${iconSvg(muted ? 'soundOff' : 'soundOn', 15)}<span>${muted ? '音 OFF' : '音 ON'}</span>`;
+  btn.innerHTML = `${iconSvg(muted ? 'soundOff' : 'soundOn', 14)}<span>${muted ? '消音' : '音'}</span>`;
+}
+
+function updateTimerToggleUi() {
+  const on = store.timerEnabled;
+  $('btnTimerOn').classList.toggle('active', on);
+  $('btnTimerOn').setAttribute('aria-pressed', String(on));
+  $('btnTimerOff').classList.toggle('active', !on);
+  $('btnTimerOff').setAttribute('aria-pressed', String(!on));
 }
 
 function setScreen(next) {
@@ -128,11 +150,15 @@ function setScreen(next) {
   $('btnBackTitle').hidden = next === 'title';
 }
 
-function stopLoops() {
+function stopRaf() {
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
   }
+}
+
+function stopLoops() {
+  stopRaf();
   if (timerInterval) {
     clearInterval(timerInterval);
     timerInterval = 0;
@@ -141,10 +167,67 @@ function stopLoops() {
   anim.embossRunning = false;
 }
 
+function isTimerPaused() {
+  return (
+    screen !== 'work' ||
+    !session ||
+    $('refModal').open ||
+    $('blueprintModal').open ||
+    anim.embossRunning
+  );
+}
+
+function updateShiftClockUi() {
+  if (!session) return;
+  const clk = evaluateShiftClock(session);
+  const el = $('shiftClock');
+  el.dataset.status = clk.status;
+  $('shiftBadge').textContent = clk.label;
+  $('shiftTimeText').textContent = clk.clockText;
+  $('shiftRemText').textContent = clk.enabled ? formatTime(clk.remainingSec) : formatTime(session.elapsedSec);
+}
+
+function showDeliveryMissedScreen() {
+  stopLoops();
+  setScreen('result');
+  audio.failBuzzer();
+  setMentor('delivery_missed');
+
+  const machine = MACHINE_MAP[session.machineId];
+  const card = $('resultCard');
+  card.innerHTML = `
+    <div class="verdict-banner fail">
+      <div class="hero-eyebrow">${machine.code} / ${machine.name}</div>
+      <h2>納期遅延 — DELIVERY MISSED</h2>
+      <p class="hero-meta">22:00 最終出荷便の締切を超過しました（再手配ペナルティ ${session.polish.reOrderCount}回 / -${session.timePenaltySec}秒）</p>
+    </div>
+    <div class="result-stats">
+      <div class="stat-tile"><small>最終現場時刻</small><strong style="color:var(--red)">22:00（締切超過）</strong></div>
+      <div class="stat-tile"><small>評価ランク</small><strong style="color:var(--red)">RANK NG</strong></div>
+      <div class="stat-tile"><small>到達工程</small><strong>工程${session.stepIndex + 1} / ${session.steps.length}</strong></div>
+      <div class="stat-tile"><small>再手配ロス</small><strong>${session.polish.reOrderCount}回 (-${session.timePenaltySec}秒)</strong></div>
+    </div>
+    <div class="breakdown-wrap">
+      <div class="sub-panel-head"><span>現場振り返り</span><span class="kpi-chip ng">納期未達</span></div>
+      <ul class="breakdown-list">
+        <li><span>設計図（組図）確認中はタイマーが自動停止します。迷ったら先に確認して手戻りを防ぎましょう。</span></li>
+        <li><span>研磨の削りすぎ再手配は -${REORDER_TIME_PENALTY_SEC}秒 の大きな納期ロスになります。早めの砥石切替が鍵です。</span></li>
+      </ul>
+    </div>
+    <div class="result-actions">
+      <button type="button" class="primary-btn" id="btnMissedRetry">同じ号機にリトライ</button>
+      <button type="button" class="chip-btn" id="btnMissedTitle" style="min-height:42px;justify-content:center">号機選択へ戻る</button>
+    </div>
+  `;
+  $('btnMissedRetry').addEventListener('click', () => startMachine(session.machineId));
+  $('btnMissedTitle').addEventListener('click', renderTitleScreen);
+}
+
 function renderTitleScreen() {
   stopLoops();
   session = null;
   setScreen('title');
+  updateTimerToggleUi();
   setMentor('title');
 
   const grid = $('machineGrid');
@@ -152,14 +235,14 @@ function renderTitleScreen() {
     const rec = store.records[m.id];
     const diffClass = !m.unlocked ? 'locked' : m.difficulty === 'PRODUCTION' ? 'prod' : '';
     const recordHtml = !m.unlocked
-      ? `<div class="machine-record"><span>${iconSvg('lock', 13)} 開発予定シルエット枠</span><span>NEXT UPDATE</span></div>`
+      ? `<div class="machine-record"><span>${iconSvg('lock', 12)} 次期シルエット枠</span><span>NEXT UPDATE</span></div>`
       : rec
-        ? `<div class="machine-record"><span>BEST 不良率: ${rec.bestDefectRate.toFixed(2)}%</span><span>RANK ${rec.bestRank} / ${formatTime(rec.bestTimeSec)}</span></div>`
-        : `<div class="machine-record"><span>未出荷（初回チャレンジ）</span><span>合格基準: 1.00%以下</span></div>`;
+        ? `<div class="machine-record"><span>BEST 不良率 ${rec.bestDefectRate.toFixed(2)}%</span><span>RANK ${rec.bestRank} / ${formatTime(rec.bestTimeSec)}</span></div>`
+        : `<div class="machine-record"><span>未出荷 / 全${m.steps.length}工程</span><span>定時${Math.floor(m.regularSec / 60)}分+残業</span></div>`;
 
     const actionHtml = m.unlocked
-      ? `<button class="primary-btn" type="button" data-start-machine="${m.id}">${iconSvg('wrench', 16)}<span>${m.stageNumber}号機 作業開始</span></button>`
-      : `<button class="primary-btn" type="button" disabled>${iconSvg('lock', 15)}<span>次期アップデート予定</span></button>`;
+      ? `<button class="primary-btn" type="button" data-start-machine="${m.id}">${iconSvg('wrench', 15)}<span>${m.stageNumber}号機 作業開始</span></button>`
+      : `<button class="primary-btn" type="button" disabled>${iconSvg('lock', 14)}<span>次期アップデート予定</span></button>`;
 
     return `
       <article class="machine-card ${m.unlocked ? 'unlocked' : 'locked'}" data-machine-card="${m.id}">
@@ -168,7 +251,7 @@ function renderTitleScreen() {
           <span class="badge-diff ${diffClass}">${m.difficulty}</span>
         </div>
         <h2>STAGE ${m.stageNumber}：${m.name}</h2>
-        <p class="machine-desc">${m.subtitle}<br>対象：${m.connectorSpec}</p>
+        <p class="machine-desc">${m.subtitle} / ${m.connectorSpec}</p>
         ${recordHtml}
         ${actionHtml}
       </article>
@@ -185,19 +268,31 @@ function renderTitleScreen() {
 
 function startMachine(machineId) {
   stopLoops();
-  session = createSession(machineId, Date.now() >>> 0);
+  session = createSession(machineId, Date.now() >>> 0, { timerEnabled: store.timerEnabled });
   session.startedAtMs = performance.now();
+  lastTickMs = performance.now();
+
   const machine = MACHINE_MAP[machineId];
   $('workMachineCode').textContent = machine.code;
   $('workMachineName').textContent = machine.name;
-  $('workTimer').textContent = '00:00';
   setScreen('work');
+  updateShiftClockUi();
 
   timerInterval = setInterval(() => {
-    if (!session || screen !== 'work') return;
-    session.elapsedSec = Math.floor((performance.now() - session.startedAtMs) / 1000);
-    $('workTimer').textContent = formatTime(session.elapsedSec);
-  }, 500);
+    const now = performance.now();
+    const dt = (now - lastTickMs) / 1000;
+    lastTickMs = now;
+    if (isTimerPaused()) return;
+    const res = tickWorkTime(session, Math.min(1.0, dt));
+    updateShiftClockUi();
+    if (res.justEnteredOvertime) {
+      audio.overtimeBell();
+      setMentor('overtime_enter');
+    }
+    if (res.justMissed) {
+      showDeliveryMissedScreen();
+    }
+  }, 250);
 
   openStep(0);
 }
@@ -233,14 +328,16 @@ function renderStepRail() {
   });
 }
 
+function stepHeadingText(stepId) {
+  return `工程${session.stepIndex + 1}：${STEP_META[stepId].title}`;
+}
+
 function openStep(index) {
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
+  stopRaf();
   anim.torqueRunning = false;
   anim.embossRunning = false;
   anim.degreaseTrail = [];
+  anim.degreasePos = null;
   anim.sparks = [];
   anim.polishPos = null;
 
@@ -264,43 +361,43 @@ function goNextStep() {
 }
 
 // ============================================================
-// 工程1：パーツ入荷＆脱脂 UI
+// 工程1：パーツ入荷＆脱脂（2段階：アイソゾール噴射 → ウエス拭き上げ）
 // ============================================================
 function renderDegreaseStep() {
-  setMentor('degrease_start');
   const deg = session.degrease;
   const part = deg.parts[deg.activePartIndex];
   const summary = evaluateDegrease(session);
   const ws = $('stageWorkspace');
 
+  if (summary.rate === 0 && part.sprayed === 0) setMentor('degrease_start');
+
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.degrease.title}</h2>
-      <span class="kpi-chip ${summary.allClean ? 'ok' : 'warn'}" id="degKpi">全体脱脂率 ${summary.rate.toFixed(0)}%</span>
+      <h2>${stepHeadingText('degrease')}</h2>
+      <span class="kpi-chip ${summary.allClean ? 'ok' : 'warn'}" id="degKpi">脱脂率 ${summary.rate.toFixed(0)}%</span>
     </div>
-    <div class="control-grid" id="degPartTabs">
+    <div class="control-row ${deg.parts.length === 3 ? 'cols-3' : ''}">
       ${deg.parts.map((p, idx) => `
         <button type="button" class="tool-btn ${idx === deg.activePartIndex ? 'active' : ''} ${p.cleanliness >= 98 ? 'done' : ''}" data-part-idx="${idx}">
-          ${iconSvg(p.cleanliness >= 98 ? 'check' : 'spray', 15)}
-          <span>${p.name} (${Math.round(p.cleanliness)}%)</span>
+          ${iconSvg(p.cleanliness >= 98 ? 'check' : 'spray', 14)}
+          <span>${p.name} ${Math.round(p.cleanliness)}%</span>
         </button>
       `).join('')}
     </div>
     <div class="canvas-frame">
       <canvas id="degCanvas" aria-label="脱脂作業キャンバス"></canvas>
     </div>
-    <div class="row-inline">
-      <button type="button" class="tool-btn ${deg.selectedTool === 'isosol' ? 'active' : ''}" data-deg-tool="isosol">
-        ${iconSvg('spray', 16)}<span>アイソゾール（脱脂溶剤）</span>
+    <div class="control-row">
+      <button type="button" class="tool-btn ${deg.selectedTool === 'isosol' ? 'active' : ''} ${part.sprayed >= 100 ? 'done' : ''}" data-deg-tool="isosol">
+        ${iconSvg('spray', 15)}<span>①アイソゾール噴射 (${Math.round(part.sprayed)}%)</span>
       </button>
-      <button type="button" class="tool-btn ${deg.selectedTool === 'dry_cloth' ? 'active' : ''}" data-deg-tool="dry_cloth">
-        ${iconSvg('file', 16)}<span>乾拭きウエス（溶剤なし）</span>
+      <button type="button" class="tool-btn ${deg.selectedTool === 'cloth' ? 'active' : ''} ${part.cleanliness >= 98 ? 'done' : ''}" data-deg-tool="cloth">
+        ${iconSvg('cloth', 15)}<span>②ウエス拭き上げ (${Math.round(part.cleanliness)}%)</span>
       </button>
     </div>
-    <p class="hint-strip">画面の金属パーツ上を指またはマウスでこすって防錆油を落としてください（アイソゾール選択中のみ脱脂されます）。</p>
     <div class="footer-cta">
-      <button type="button" class="primary-btn ${summary.allClean ? 'success' : ''}" id="btnDegNext">
-        <span>${summary.allClean ? '脱脂完了 — 次の工程（自動機組み立て）へ' : 'このまま次工程へ（油残しは不良原因になります）'}</span>
+      <button type="button" class="primary-btn ${summary.allClean ? 'success' : 'warn'}" id="btnDegNext">
+        <span>${summary.allClean ? '脱脂完了 — 組立工程へ進む' : `脱脂未完 (${summary.rate.toFixed(0)}%) — そのまま次へ`}</span>
       </button>
     </div>
   `;
@@ -308,25 +405,35 @@ function renderDegreaseStep() {
   const canvas = $('degCanvas');
   const redraw = () => {
     const p = session.degrease.parts[session.degrease.activePartIndex];
-    drawDegreaseCanvas(canvas, p, anim.degreaseTrail);
+    drawDegreaseCanvas(canvas, p, session.degrease.selectedTool, anim.degreasePos, anim.degreaseTrail);
     const s = evaluateDegrease(session);
     const kpi = $('degKpi');
     if (kpi) {
-      kpi.textContent = `全体脱脂率 ${s.rate.toFixed(0)}%`;
+      kpi.textContent = `脱脂率 ${s.rate.toFixed(0)}%`;
       kpi.className = `kpi-chip ${s.allClean ? 'ok' : 'warn'}`;
     }
     ws.querySelectorAll('[data-part-idx]').forEach(btn => {
       const idx = Number(btn.dataset.partIdx);
       const item = session.degrease.parts[idx];
       btn.classList.toggle('done', item.cleanliness >= 98);
-      btn.querySelector('span').textContent = `${item.name} (${Math.round(item.cleanliness)}%)`;
+      btn.querySelector('span').textContent = `${item.name} ${Math.round(item.cleanliness)}%`;
     });
+    const sprayBtn = ws.querySelector('[data-deg-tool="isosol"]');
+    const clothBtn = ws.querySelector('[data-deg-tool="cloth"]');
+    if (sprayBtn) {
+      sprayBtn.classList.toggle('done', p.sprayed >= 100);
+      sprayBtn.querySelector('span').textContent = `①アイソゾール噴射 (${Math.round(p.sprayed)}%)`;
+    }
+    if (clothBtn) {
+      clothBtn.classList.toggle('done', p.cleanliness >= 98);
+      clothBtn.querySelector('span').textContent = `②ウエス拭き上げ (${Math.round(p.cleanliness)}%)`;
+    }
     const nextBtn = $('btnDegNext');
     if (nextBtn) {
-      nextBtn.className = `primary-btn ${s.allClean ? 'success' : ''}`;
+      nextBtn.className = `primary-btn ${s.allClean ? 'success' : 'warn'}`;
       nextBtn.querySelector('span').textContent = s.allClean
-        ? '脱脂完了 — 次の工程（自動機組み立て）へ'
-        : 'このまま次工程へ（油残しは不良原因になります）';
+        ? '脱脂完了 — 組立工程へ進む'
+        : `脱脂未完 (${s.rate.toFixed(0)}%) — そのまま次へ`;
     }
     renderStepRail();
   };
@@ -335,23 +442,43 @@ function renderDegreaseStep() {
   let lastPt = null;
   let wasAllClean = summary.allClean;
 
-  function handleStroke(ev) {
+  function applyPointer(ev, isDown = false) {
     const rect = canvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-    const dist = lastPt ? Math.hypot(x - lastPt.x, y - lastPt.y) : 0.06;
-    lastPt = { x, y };
-    if (dist < 0.015) return;
+    anim.degreasePos = { x, y };
 
-    const res = applyDegreaseStroke(session, session.degrease.activePartIndex, Math.min(2.2, dist * 9));
-    if (!res.ok && res.reason === 'wrong_tool') {
-      setMentor('degrease_wrong_tool');
-      audio.boltTorqueBad();
+    const dist = lastPt ? Math.hypot(x - lastPt.x, y - lastPt.y) : 0.08;
+    if (!isDown && dist < 0.025) {
+      redraw();
       return;
     }
-    audio.wipe();
+    lastPt = { x, y };
+
+    const power = isDown ? 1.0 : Math.min(1.8, dist * 7);
+    const res = applyDegreaseStroke(session, session.degrease.activePartIndex, power, session.degrease.selectedTool);
+    if (!res.ok && res.reason === 'needs_spray') {
+      setMentor('degrease_need_spray');
+      audio.boltTorqueBad();
+      redraw();
+      return;
+    }
+
+    if (res.action === 'spray') {
+      audio.spray();
+      if (res.justSoaked) {
+        setMentor('degrease_sprayed');
+        // 噴射完了でウエスへスムーズ切替
+        session.degrease.selectedTool = 'cloth';
+        ws.querySelectorAll('[data-deg-tool]').forEach(b => b.classList.toggle('active', b.dataset.degTool === 'cloth'));
+      }
+    } else {
+      audio.wipe();
+    }
+
     anim.degreaseTrail.push({ x, y });
-    if (anim.degreaseTrail.length > 14) anim.degreaseTrail.shift();
+    if (anim.degreaseTrail.length > 12) anim.degreaseTrail.shift();
+
     if (!wasAllClean && res.summary.allClean) {
       wasAllClean = true;
       setMentor('degrease_good');
@@ -365,16 +492,16 @@ function renderDegreaseStep() {
     dragging = true;
     lastPt = null;
     canvas.setPointerCapture(ev.pointerId);
-    if (session.degrease.selectedTool === 'isosol') audio.spray();
-    handleStroke(ev);
+    applyPointer(ev, true);
   });
   canvas.addEventListener('pointermove', ev => {
     if (!dragging) return;
-    handleStroke(ev);
+    applyPointer(ev, false);
   });
   const endDrag = () => {
     dragging = false;
     lastPt = null;
+    anim.degreasePos = null;
     anim.degreaseTrail = [];
     redraw();
   };
@@ -384,20 +511,17 @@ function renderDegreaseStep() {
   ws.querySelectorAll('[data-part-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
       session.degrease.activePartIndex = Number(btn.dataset.partIdx);
-      anim.degreaseTrail = [];
+      const nextPart = session.degrease.parts[session.degrease.activePartIndex];
+      session.degrease.selectedTool = nextPart.sprayed >= 100 ? 'cloth' : 'isosol';
       renderDegreaseStep();
     });
   });
 
   ws.querySelectorAll('[data-deg-tool]').forEach(btn => {
     btn.addEventListener('click', () => {
+      audio.unlock();
       session.degrease.selectedTool = btn.dataset.degTool;
-      if (session.degrease.selectedTool === 'isosol') {
-        audio.spray();
-        setMentor('degrease_start');
-      } else {
-        setMentor('degrease_wrong_tool');
-      }
+      if (session.degrease.selectedTool === 'isosol') audio.spray();
       renderDegreaseStep();
     });
   });
@@ -407,222 +531,349 @@ function renderDegreaseStep() {
 }
 
 // ============================================================
-// 工程2：自動機組み立て（ユニット配置＋PB六角レンチ＆ボルト締結）
+// 工程2：設計図＆自動機組み立て（業界標準7ユニット＋長押しPB六角レンチ）
 // ============================================================
+function openBlueprintModal() {
+  const machine = MACHINE_MAP[session.machineId];
+  $('bpTitle').textContent = `${machine.name} 組立設計図（組図）`;
+  $('bpBody').innerHTML = `
+    ${renderBlueprintSvg(machine)}
+    <div class="bp-list">
+      ${machine.assemblyUnits.map(u => `
+        <div class="bp-row">
+          <div><span class="mono-code">${u.posLabel}</span> <strong>${u.name}</strong></div>
+          <div style="color:var(--muted)">${u.boltSpec} / トルク ${u.torqueSpec}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  $('blueprintModal').showModal();
+}
+
 function renderAssemblyStep() {
-  setMentor('assembly_start');
+  const machine = MACHINE_MAP[session.machineId];
   const asm = session.assembly;
   const summary = evaluateAssembly(session);
-  const activeUnit = asm.units.find(u => u.id === asm.activeUnitId) || asm.units[0];
+  const expected = nextExpectedUnit(session);
+  const activeUnit = asm.units.find(u => u.id === asm.activeUnitId) ||
+    asm.units.find(u => u.placed && (!u.bolted || u.torqueStatus !== 'optimal')) ||
+    null;
+
+  if (summary.placedCount === 0) setMentor('assembly_start');
+
+  // 2号機（実践機）はユニット選択チップの並びを少し変えて設計図を見て選ぶ楽しさを演出
+  const chipUnits = machine.guided
+    ? asm.units
+    : [...asm.units].sort((a, b) => ((a.posIndex * 5) % 7) - ((b.posIndex * 5) % 7));
+
   const ws = $('stageWorkspace');
+  const needsBolt = activeUnit && activeUnit.placed && (!activeUnit.bolted || activeUnit.torqueStatus !== 'optimal');
 
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.assembly.title}</h2>
-      <span class="kpi-chip ${summary.allOptimal ? 'ok' : 'warn'}" id="asmKpi">
-        ${summary.allOptimal ? '全ユニット適正締結' : `締結済 ${asm.units.filter(u => u.bolted).length}/${asm.units.length}`}
-      </span>
+      <h2>${stepHeadingText('assembly')}</h2>
+      <div class="row-inline">
+        <button type="button" class="chip-btn" id="btnOpenBlueprint" style="border-color:var(--cyan);color:var(--cyan)">
+          ${iconSvg('blueprint', 14)}<span>設計図（組図）</span>
+        </button>
+        <span class="kpi-chip ${summary.allOptimal ? 'ok' : 'warn'}">${summary.boltedCount}/${summary.totalUnits}</span>
+      </div>
     </div>
     <div class="canvas-frame">
-      <canvas id="asmCanvas" aria-label="自動機ベース図面とトルクメーター"></canvas>
+      <canvas id="asmCanvas" aria-label="自動機7ユニット組立図面とPB六角レンチトルク計"></canvas>
     </div>
-    <div class="control-grid">
-      ${asm.units.map(u => `
-        <button type="button" class="tool-btn ${u.id === activeUnit.id ? 'active' : ''} ${u.bolted && u.torqueStatus === 'optimal' ? 'done' : ''}" data-unit-select="${u.id}">
-          ${iconSvg(u.bolted ? 'bolt' : 'wrench', 15)}
-          <span>${u.label} ${u.name}${u.bolted ? (u.torqueStatus === 'optimal' ? ' [OK]' : ' [再締]') : u.placed ? ' [仮置]' : ''}</span>
-        </button>
-      `).join('')}
+    <div class="mini-guide">
+      <span>${
+        needsBolt
+          ? `${activeUnit.posLabel} ${activeUnit.name}（${activeUnit.boltSpec}）— 下の長押し締付で緑帯(68-86%)に止めろ`
+          : expected
+            ? (machine.guided
+                ? `次の配置：${expected.posLabel}「${expected.name}」を選んでセット`
+                : `次の配置：${expected.posLabel}（設計図を見て正しいユニットを選択）`)
+            : '全ユニット締結完了！次工程へ進めます。'
+      }</span>
     </div>
-    <div class="row-inline">
-      <button type="button" class="primary-btn" id="btnPlaceUnit" ${activeUnit.placed ? 'disabled' : ''}>
-        ${iconSvg('bolt', 16)}<span>${activeUnit.placed ? '配置済み' : `${activeUnit.name} をベースへセット`}</span>
-      </button>
-      <button type="button" class="primary-btn" id="btnTorqueAction" ${!activeUnit.placed ? 'disabled' : ''}>
-        ${iconSvg('wrench', 16)}<span id="torqueBtnText">PB六角レンチで締め開始</span>
-      </button>
+    <div class="unit-chip-grid">
+      ${chipUnits.map(u => {
+        const cls = u.bolted
+          ? (u.torqueStatus === 'optimal' ? 'done' : 'warn')
+          : u.placed
+            ? 'active'
+            : (machine.guided && expected?.id === u.id ? 'active' : '');
+        const icon = u.bolted && u.torqueStatus === 'optimal' ? 'check' : u.placed ? 'bolt' : 'wrench';
+        return `<button type="button" class="unit-chip ${cls}" data-unit-chip="${u.id}">${iconSvg(icon, 12)}<span>${u.shortName}</span></button>`;
+      }).join('')}
     </div>
     <div class="footer-cta">
-      <button type="button" class="primary-btn ${summary.allOptimal ? 'success' : ''}" id="btnAsmNext" ${!summary.allBolted ? 'disabled' : ''}>
-        <span>${summary.allBolted ? '次の工程へ進む' : '全ユニットを配置・ボルト締結してください'}</span>
-      </button>
+      ${needsBolt ? `
+        <button type="button" class="primary-btn" id="btnHoldTighten">
+          ${iconSvg('wrench', 16)}<span id="holdTightenLabel">長押しでPB六角レンチ締付（緑帯で離す）</span>
+        </button>
+      ` : `
+        <button type="button" class="primary-btn ${summary.allOptimal ? 'success' : summary.allBolted ? 'warn' : ''}" id="btnAsmNext" ${!summary.allBolted ? 'disabled' : ''}>
+          <span>${summary.allOptimal ? '全ユニット締結完了 — 次工程へ' : summary.allBolted ? 'トルク不良あり — そのまま次へ' : '設計図どおりにユニットを配置・締結'}</span>
+        </button>
+      `}
     </div>
   `;
 
   const canvas = $('asmCanvas');
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
+  stopRaf();
   anim.torqueRunning = false;
-  anim.torqueValue = activeUnit.bolted ? activeUnit.torque : 12;
+  anim.torqueValue = activeUnit?.bolted ? activeUnit.torque : 6;
   anim.torqueDir = 1;
+  anim.wrenchAngle = 0;
 
   function loop() {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'assembly') return;
     if (anim.torqueRunning) {
-      anim.torqueValue += anim.torqueDir * 1.45;
+      // 適正帯に近づくほど少し重くなるリアル締付カーブ
+      const speed = anim.torqueValue > 62 ? 0.92 : 1.45;
+      anim.torqueValue += anim.torqueDir * speed;
+      anim.wrenchAngle += 0.14 * anim.torqueDir;
       if (anim.torqueValue >= 100) {
         anim.torqueValue = 100;
         anim.torqueDir = -1;
-      } else if (anim.torqueValue <= 4) {
-        anim.torqueValue = 4;
+      } else if (anim.torqueValue <= 6) {
+        anim.torqueValue = 6;
         anim.torqueDir = 1;
       }
+      const now = performance.now();
+      if (now - anim.lastTorqueTick > 95) {
+        anim.lastTorqueTick = now;
+        audio.boltTurnTick(anim.torqueValue / 100);
+      }
     }
-    drawAssemblyCanvas(canvas, session.assembly, anim.torqueValue, anim.torqueRunning);
+    drawAssemblyCanvas(canvas, session.assembly, expected, machine.guided, anim.torqueValue, anim.torqueRunning, anim.wrenchAngle);
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
 
-  ws.querySelectorAll('[data-unit-select]').forEach(btn => {
+  $('btnOpenBlueprint').addEventListener('click', () => {
+    audio.unlock();
+    openBlueprintModal();
+  });
+
+  ws.querySelectorAll('[data-unit-chip]').forEach(btn => {
     btn.addEventListener('click', () => {
-      session.assembly.activeUnitId = btn.dataset.unitSelect;
+      audio.unlock();
+      const uid = btn.dataset.unitChip;
+      const target = session.assembly.units.find(u => u.id === uid);
+      if (!target) return;
+      if (target.placed) {
+        session.assembly.activeUnitId = uid;
+        renderAssemblyStep();
+        return;
+      }
+      const res = placeAssemblyUnit(session, uid);
+      if (!res.ok && res.reason === 'wrong_order') {
+        audio.boltTorqueBad();
+        setMentor('assembly_wrong_order', `おい、設計図（組図）をよく見ろ！次は ${res.expectedPos} だろ！`);
+        return;
+      }
+      audio.boltPlace();
       renderAssemblyStep();
     });
   });
 
-  $('btnPlaceUnit').addEventListener('click', () => {
-    audio.unlock();
-    placeAssemblyUnit(session, activeUnit.id);
-    audio.boltPlace();
-    renderAssemblyStep();
-  });
-
-  $('btnTorqueAction').addEventListener('click', () => {
-    audio.unlock();
-    if (!anim.torqueRunning) {
+  const holdBtn = $('btnHoldTighten');
+  if (holdBtn) {
+    const startHold = ev => {
+      ev.preventDefault();
+      audio.unlock();
+      if (anim.torqueRunning) return;
       anim.torqueRunning = true;
-      anim.torqueValue = 10;
+      anim.torqueValue = 8;
       anim.torqueDir = 1;
-      $('torqueBtnText').textContent = '緑ゾーン（68-86%）でストップ！';
-    } else {
+      $('holdTightenLabel').textContent = '締付中… 緑ゾーン(68-86%)で指を離せ！';
+    };
+    const finishHold = () => {
+      if (!anim.torqueRunning) return;
       anim.torqueRunning = false;
       const res = tightenUnitBolt(session, activeUnit.id, anim.torqueValue);
       if (res.status === 'optimal') {
         audio.boltTorqueOk();
         setMentor('assembly_torque_ok');
-        const nextPending = session.assembly.units.find(u => !u.bolted || u.torqueStatus !== 'optimal');
-        if (nextPending) session.assembly.activeUnitId = nextPending.id;
+        session.assembly.activeUnitId = null;
       } else {
         audio.boltTorqueBad();
         setMentor('assembly_torque_bad');
       }
       renderAssemblyStep();
-    }
-  });
+    };
+    holdBtn.addEventListener('pointerdown', ev => {
+      holdBtn.setPointerCapture(ev.pointerId);
+      startHold(ev);
+    });
+    holdBtn.addEventListener('pointerup', finishHold);
+    holdBtn.addEventListener('pointercancel', finishHold);
+    holdBtn.addEventListener('keydown', ev => {
+      if (ev.key === ' ' || ev.key === 'Enter') startHold(ev);
+    });
+    holdBtn.addEventListener('keyup', ev => {
+      if (ev.key === ' ' || ev.key === 'Enter') finishHold();
+    });
+  }
 
-  $('btnAsmNext').addEventListener('click', goNextStep);
+  const nextBtn = $('btnAsmNext');
+  if (nextBtn) nextBtn.addEventListener('click', goNextStep);
 }
 
 // ============================================================
-// 工程3：精密高さ＆隙間出し（ブロックゲージ＋ピック＋シック）
+// 工程3：精密高さ＆隙間出し（上部Canvas固定＋3切替タブでスクロール完全ゼロ）
 // ============================================================
 function renderHeightGapStep() {
   const hg = session.heightGap;
   const evalHg = evaluateHeightGap(session);
   const err = computeHeightError(hg.currentHeightMm, hg.targetHeightMm);
+  const blockSum = hg.selectedBlocks.reduce((a, b) => a + b, 0);
   const ws = $('stageWorkspace');
 
-  if (!hg.blockVerified) setMentor('height_start');
+  if (!hg.blockVerified && hg.selectedBlocks.length === 0) setMentor('height_start');
 
-  const blockSum = hg.selectedBlocks.reduce((a, b) => a + b, 0);
+  const tab = hg.activeTab || 'block';
+  let subPanelHtml = '';
+
+  if (tab === 'block') {
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>目標基準高さ ${hg.targetHeightMm.toFixed(2)}mm を積み上げ</span>
+          <span class="kpi-chip ${hg.blockVerified ? 'ok' : 'warn'}">${blockSum.toFixed(2)}mm</span>
+        </div>
+        <div class="block-grid">
+          ${BLOCK_GAUGE_PIECES.map(mm => `<button type="button" data-add-block="${mm}">+${mm.toFixed(2)}</button>`).join('')}
+          <button type="button" id="btnResetBlocks">クリア</button>
+        </div>
+      </div>
+    `;
+  } else if (tab === 'pick') {
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>針を 0.000mm（±0.010mm）へ追い込め</span>
+          <span class="kpi-chip ${err.withinTolerance ? 'ok' : 'ng'}">${err.withinTolerance ? '公差OK' : '公差外'}</span>
+        </div>
+        <div class="slider-row">
+          <span class="mono-code">-0.10</span>
+          <input id="pickSlider" type="range" min="${hg.minHeightMm}" max="${hg.maxHeightMm}" step="0.001" value="${hg.currentHeightMm}" ${!hg.blockVerified ? 'disabled' : ''}>
+          <span class="mono-code">+0.10</span>
+        </div>
+        <div class="nudge-row">
+          <button type="button" data-nudge="-0.01" ${!hg.blockVerified ? 'disabled' : ''}>-0.010</button>
+          <button type="button" data-nudge="-0.002" ${!hg.blockVerified ? 'disabled' : ''}>-0.002</button>
+          <button type="button" data-nudge="0.002" ${!hg.blockVerified ? 'disabled' : ''}>+0.002</button>
+          <button type="button" data-nudge="0.01" ${!hg.blockVerified ? 'disabled' : ''}>+0.010</button>
+        </div>
+      </div>
+    `;
+  } else {
+    subPanelHtml = `
+      <div class="sub-panel">
+        <div class="sub-panel-head">
+          <span>レール隙間（基準 ${hg.targetGapMm.toFixed(2)}mm）へ差込確認</span>
+          <span class="kpi-chip ${hg.gapVerified ? 'ok' : hg.gapStatus === 'tight' ? 'ng' : 'warn'}">
+            ${hg.gapVerified ? `JUST ${hg.testedGapMm.toFixed(2)}mm` : hg.gapStatus === 'tight' ? '入らない' : hg.gapStatus === 'loose' ? 'スカスカ' : '未測定'}
+          </span>
+        </div>
+        <div class="blade-grid">
+          ${THICKNESS_GAUGE_BLADES.map(b => `
+            <button type="button" class="${hg.testedGapMm === b ? (hg.gapVerified ? 'done' : 'active') : ''}" data-blade="${b}">${b.toFixed(2)}mm</button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
 
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.height_gap.title}</h2>
-      <span class="kpi-chip ${evalHg.passed ? 'ok' : 'warn'}" id="hgKpi">
-        ${evalHg.passed ? '高さ・隙間 合格' : `公差 ±0.010mm / 隙間 ${hg.targetGapMm.toFixed(2)}mm`}
-      </span>
+      <h2>${stepHeadingText('height_gap')}</h2>
+      <span class="kpi-chip ${evalHg.passed ? 'ok' : 'warn'}" id="hgKpi">${evalHg.passed ? '高さ・隙間 OK' : '±0.010mm / 0.05mm'}</span>
     </div>
     <div class="canvas-frame compact">
-      <canvas id="pickCanvas" aria-label="ブロックゲージとてこ式ダイヤルゲージ ピック"></canvas>
+      <canvas id="pickCanvas" aria-label="ブロックゲージ・ピック・シック精密計器"></canvas>
     </div>
-
-    <div class="sub-card">
-      <div class="sub-card-head">
-        <span>1. ブロックゲージ組合せ（目標 ${hg.targetHeightMm.toFixed(2)}mm）</span>
-        <span class="kpi-chip ${hg.blockVerified ? 'ok' : 'warn'}">${blockSum.toFixed(2)}mm</span>
-      </div>
-      <div class="block-grid">
-        ${BLOCK_GAUGE_PIECES.map(mm => `<button type="button" data-add-block="${mm}">+${mm.toFixed(2)}</button>`).join('')}
-        <button type="button" id="btnResetBlocks">クリア</button>
-      </div>
+    <div class="sub-tabs" role="tablist">
+      <button type="button" class="sub-tab ${tab === 'block' ? 'active' : ''} ${hg.blockVerified ? 'done' : ''}" data-hg-tab="block">①ブロック${hg.blockVerified ? ' OK' : ''}</button>
+      <button type="button" class="sub-tab ${tab === 'pick' ? 'active' : ''} ${hg.pickVerified ? 'done' : ''}" data-hg-tab="pick">②ピック${hg.pickVerified ? ' OK' : ''}</button>
+      <button type="button" class="sub-tab ${tab === 'gap' ? 'active' : ''} ${hg.gapVerified ? 'done' : ''}" data-hg-tab="gap">③シック${hg.gapVerified ? ' OK' : ''}</button>
     </div>
-
-    <div class="sub-card">
-      <div class="sub-card-head">
-        <span>2. ピック針合わせ（現在 ${hg.currentHeightMm.toFixed(3)}mm / 差 ${err.errorMm >= 0 ? '+' : ''}${err.errorMm.toFixed(3)}mm）</span>
-        <span class="kpi-chip ${err.withinTolerance ? 'ok' : 'ng'}" id="pickTolChip">${err.withinTolerance ? '±0.01mm OK' : '公差外'}</span>
-      </div>
-      <div class="slider-row">
-        <span class="mono-code">-0.10</span>
-        <input id="pickSlider" type="range" min="${hg.minHeightMm}" max="${hg.maxHeightMm}" step="0.001" value="${hg.currentHeightMm}" ${!hg.blockVerified ? 'disabled' : ''}>
-        <span class="mono-code">+0.10</span>
-      </div>
-      <div class="nudge-row">
-        <button type="button" data-nudge="-0.01" ${!hg.blockVerified ? 'disabled' : ''}>-0.010</button>
-        <button type="button" data-nudge="-0.002" ${!hg.blockVerified ? 'disabled' : ''}>-0.002</button>
-        <button type="button" data-nudge="0.002" ${!hg.blockVerified ? 'disabled' : ''}>+0.002</button>
-        <button type="button" data-nudge="0.01" ${!hg.blockVerified ? 'disabled' : ''}>+0.010</button>
-      </div>
-    </div>
-
-    <div class="sub-card">
-      <div class="sub-card-head">
-        <span>3. シック（シックネスゲージ）レール隙間確認（基準 ${hg.targetGapMm.toFixed(2)}mm）</span>
-        <span class="kpi-chip ${hg.gapVerified ? 'ok' : hg.gapStatus === 'tight' ? 'ng' : 'warn'}">
-          ${hg.gapVerified ? `JUST ${hg.testedGapMm.toFixed(2)}mm` : hg.gapStatus === 'tight' ? '入らない（厚すぎ）' : hg.gapStatus === 'loose' ? 'スカスカ（薄すぎ）' : '未測定'}
-        </span>
-      </div>
-      <div class="blade-grid">
-        ${THICKNESS_GAUGE_BLADES.map(b => `
-          <button type="button" class="${hg.testedGapMm === b ? (hg.gapVerified ? 'done' : 'active') : ''}" data-blade="${b}">${b.toFixed(2)}mm</button>
-        `).join('')}
-      </div>
-    </div>
-
+    ${subPanelHtml}
     <div class="footer-cta">
-      <button type="button" class="primary-btn ${evalHg.passed ? 'success' : ''}" id="btnHgNext">
-        <span>${evalHg.passed ? '高さ・隙間出し完了 — 試運転＆顕微鏡検査へ' : 'このまま次工程へ（未調整は不良増）'}</span>
+      <button type="button" class="primary-btn ${evalHg.passed ? 'success' : 'warn'}" id="btnHgNext">
+        <span>${evalHg.passed ? '高さ・隙間出し完了 — 顕微鏡検査へ' : '未完了項目あり — そのまま次へ'}</span>
       </button>
     </div>
   `;
 
   const canvas = $('pickCanvas');
-  const paintPick = () => {
-    const e = computeHeightError(session.heightGap.currentHeightMm, session.heightGap.targetHeightMm);
-    drawPickGaugeCanvas(canvas, session.heightGap, e.errorMm, e.withinTolerance);
-  };
-  paintPick();
+  stopRaf();
+  function loop() {
+    if (screen !== 'work' || session.steps[session.stepIndex] !== 'height_gap') return;
+    const curErr = computeHeightError(session.heightGap.currentHeightMm, session.heightGap.targetHeightMm);
+    // 滑らかな慣性ダンピング針
+    anim.pickDisplayError += (curErr.errorMm - anim.pickDisplayError) * 0.24;
+    if (Math.abs(curErr.errorMm - anim.pickDisplayError) < 0.0002) anim.pickDisplayError = curErr.errorMm;
+    if (anim.gapSlideProgress < 1) anim.gapSlideProgress = Math.min(1, anim.gapSlideProgress + 0.09);
+    drawPickGaugeCanvas(canvas, session.heightGap, anim.pickDisplayError, curErr.withinTolerance, anim.gapSlideProgress);
+    rafId = requestAnimationFrame(loop);
+  }
+  rafId = requestAnimationFrame(loop);
+
+  ws.querySelectorAll('[data-hg-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      session.heightGap.activeTab = btn.dataset.hgTab;
+      renderHeightGapStep();
+    });
+  });
 
   ws.querySelectorAll('[data-add-block]').forEach(btn => {
     btn.addEventListener('click', () => {
       audio.unlock();
-      audio.dialTick();
+      audio.blockClink();
       const next = [...session.heightGap.selectedBlocks, Number(btn.dataset.addBlock)];
       const res = setBlockGaugeStack(session, next);
       if (res.matched) {
         audio.boltTorqueOk();
         setMentor('height_blocks_ok');
+        session.heightGap.activeTab = 'pick';
       }
       renderHeightGapStep();
     });
   });
 
-  $('btnResetBlocks').addEventListener('click', () => {
-    setBlockGaugeStack(session, []);
-    renderHeightGapStep();
-  });
+  const resetBtn = $('btnResetBlocks');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      setBlockGaugeStack(session, []);
+      renderHeightGapStep();
+    });
+  }
 
   const slider = $('pickSlider');
-  slider.addEventListener('input', () => {
-    audio.unlock();
-    const res = setPickHeight(session, Number(slider.value));
-    audio.dialTick();
-    if (res.withinTolerance) setMentor('height_pick_ok');
-    renderHeightGapStep();
-  });
+  if (slider) {
+    slider.addEventListener('input', () => {
+      audio.unlock();
+      const res = setPickHeight(session, Number(slider.value));
+      audio.dialTick();
+      if (res.withinTolerance) setMentor('height_pick_ok');
+      const chip = ws.querySelector('.sub-panel .kpi-chip');
+      if (chip) {
+        chip.textContent = res.withinTolerance ? '公差OK' : '公差外';
+        chip.className = `kpi-chip ${res.withinTolerance ? 'ok' : 'ng'}`;
+      }
+      const ev = evaluateHeightGap(session);
+      $('hgKpi').textContent = ev.passed ? '高さ・隙間 OK' : '±0.010mm / 0.05mm';
+      $('hgKpi').className = `kpi-chip ${ev.passed ? 'ok' : 'warn'}`;
+      renderStepRail();
+    });
+    slider.addEventListener('change', () => {
+      if (session.heightGap.pickVerified && !session.heightGap.gapVerified) {
+        session.heightGap.activeTab = 'gap';
+      }
+      renderHeightGapStep();
+    });
+  }
 
   ws.querySelectorAll('[data-nudge]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -640,6 +891,7 @@ function renderHeightGapStep() {
   ws.querySelectorAll('[data-blade]').forEach(btn => {
     btn.addEventListener('click', () => {
       audio.unlock();
+      anim.gapSlideProgress = 0;
       const res = testThicknessGauge(session, Number(btn.dataset.blade));
       audio.gaugeSlide(res.status);
       if (res.status === 'just') setMentor('height_gap_ok');
@@ -665,51 +917,40 @@ function renderInspectStep() {
 
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.inspect.title}</h2>
+      <h2>${stepHeadingText('inspect')}</h2>
       <span class="kpi-chip ${allFound ? 'ok' : 'warn'}" id="insKpi">傷特定 ${ins.foundDefectIds.length}/${machine.defects.length}</span>
     </div>
     <div class="canvas-frame">
       <canvas id="microCanvas" aria-label="実体顕微鏡観察ビュー"></canvas>
     </div>
     <div class="row-inline">
-      <button type="button" class="primary-btn ${ins.connectorPicked ? 'success' : ''}" id="btnPickConnector">
-        ${iconSvg('tweezers', 16)}<span>${ins.connectorPicked ? 'ピンセットでセット済' : 'ピンセットでコネクタ採取'}</span>
+      <button type="button" class="primary-btn ${ins.connectorPicked ? 'success' : ''}" id="btnPickConnector" style="flex:1">
+        ${iconSvg('tweezers', 15)}<span>${ins.connectorPicked ? '採取済' : 'ピンセットで採取'}</span>
       </button>
-      <div class="row-inline" style="flex:1">
-        ${[20, 40, 80].map(z => `
-          <button type="button" class="chip-btn ${ins.zoom === z ? 'active' : ''}" style="${ins.zoom === z ? 'border-color:var(--cyan);color:var(--cyan);' : ''}" data-zoom="${z}" ${!ins.connectorPicked ? 'disabled' : ''}>${z}x</button>
-        `).join('')}
-        <button type="button" class="chip-btn" id="btnCenterView" ${!ins.connectorPicked ? 'disabled' : ''}>中央へ</button>
-      </div>
+      ${[20, 40, 80].map(z => `
+        <button type="button" class="chip-btn" style="min-height:40px;${ins.zoom === z ? 'border-color:var(--cyan);color:var(--cyan);' : ''}" data-zoom="${z}" ${!ins.connectorPicked ? 'disabled' : ''}>${z}x</button>
+      `).join('')}
+      <button type="button" class="chip-btn" id="btnCenterView" style="min-height:40px" ${!ins.connectorPicked ? 'disabled' : ''}>中央</button>
     </div>
-    <p class="hint-strip">
-      ${!ins.connectorPicked
-        ? 'まずピンセットで試運転コネクタを摘み、顕微鏡ステージに載せてください。'
-        : machine.guided
-          ? machine.defects[0].guideHint
-          : 'ドラッグで視野を動かし、40x（モールド傷）と80x（金メッキ端子線傷）で異常箇所をタップして特定してください。'}
-    </p>
-    <div class="control-grid">
+    <div class="control-row">
       ${machine.defects.map(d => {
         const ok = ins.foundDefectIds.includes(d.id);
-        return `<div class="kpi-chip ${ok ? 'ok' : ''}">${ok ? '[特定済] ' + d.label : '[未特定] 顕微鏡で観察中...'}</div>`;
+        return `<div class="kpi-chip ${ok ? 'ok' : ''}" style="text-align:center">${ok ? '特定済：' + d.label : '未特定（拡大してタップ）'}</div>`;
       }).join('')}
     </div>
     <div class="footer-cta">
       <button type="button" class="primary-btn ${allFound ? 'success' : ''}" id="btnInsNext" ${!allFound ? 'disabled' : ''}>
-        <span>${allFound ? '傷を全て特定 — 原因調査＆精密研磨へ' : `残りの傷を顕微鏡で特定してください (${ins.foundDefectIds.length}/${machine.defects.length})`}</span>
+        <span>${allFound ? '傷を全て特定 — 原因調査＆精密研磨へ' : `顕微鏡で残りの傷を特定 (${ins.foundDefectIds.length}/${machine.defects.length})`}</span>
       </button>
     </div>
   `;
 
   const canvas = $('microCanvas');
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
+  stopRaf();
   function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'inspect') return;
-    drawMicroscopeCanvas(canvas, machine, session.inspect, now);
+    if (anim.microPickAnim < 1) anim.microPickAnim = Math.min(1, anim.microPickAnim + 0.08);
+    drawMicroscopeCanvas(canvas, machine, session.inspect, now, anim.microPickAnim);
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -770,6 +1011,7 @@ function renderInspectStep() {
   $('btnPickConnector').addEventListener('click', () => {
     audio.unlock();
     session.inspect.connectorPicked = true;
+    anim.microPickAnim = 0;
     audio.microscopeClick();
     renderInspectStep();
   });
@@ -792,34 +1034,31 @@ function renderInspectStep() {
 }
 
 // ============================================================
-// 工程5：原因調査＆精密研磨（中核の面白さ）
+// 工程5：原因調査＆精密研磨（3×2工具グリッド＋先輩に聞く＋実工具追従）
 // ============================================================
 function renderPolishStep() {
   const machine = MACHINE_MAP[session.machineId];
   const pol = session.polish;
   const ws = $('stageWorkspace');
 
-  // まず原因箇所の特定フェーズ
   if (!pol.causesVerified) {
     ws.innerHTML = `
       <div class="step-title-row">
-        <h2>${STEP_META.polish.title}（原因箇所の特定）</h2>
-        <span class="kpi-chip warn">原因特定フェーズ</span>
+        <h2>${stepHeadingText('polish')}（原因特定）</h2>
+        <span class="kpi-chip warn">原因箇所を選択</span>
       </div>
-      <p class="hint-strip">顕微鏡で見つけた傷の部位から、自動機側の接触原因箇所を選んでください。</p>
       ${machine.defects.map(d => {
         const solved = pol.causeMap[d.id] === d.correctCausePartId;
         return `
-          <div class="sub-card">
-            <div class="sub-card-head">
+          <div class="sub-panel">
+            <div class="sub-panel-head">
               <span>${d.label}</span>
-              <span class="kpi-chip ${solved ? 'ok' : 'warn'}">${solved ? '特定済み' : '未特定'}</span>
+              <span class="kpi-chip ${solved ? 'ok' : 'warn'}">${solved ? '特定済' : '未特定'}</span>
             </div>
-            <p class="machine-desc">${d.desc}</p>
-            <div class="control-grid">
+            <div class="control-row">
               ${machine.causeCandidates.map(c => `
                 <button type="button" class="tool-btn ${pol.causeMap[d.id] === c.id ? 'done' : ''}" data-cause-defect="${d.id}" data-cause-part="${c.id}" ${solved ? 'disabled' : ''}>
-                  ${iconSvg(solved && c.id === d.correctCausePartId ? 'check' : 'wrench', 15)}
+                  ${iconSvg(solved && c.id === d.correctCausePartId ? 'check' : 'wrench', 14)}
                   <span>${c.name}</span>
                 </button>
               `).join('')}
@@ -846,60 +1085,59 @@ function renderPolishStep() {
     return;
   }
 
-  // 精密研磨ワークベンチ
   const spot = pol.spots.find(s => s.id === pol.activeSpotId) || pol.spots[0];
   const tool = TOOL_MAP[pol.selectedToolId] || POLISH_TOOLS[0];
   const evalPol = evaluatePolishing(session);
+  const showHint = machine.guided || pol.hintShownIds.includes(spot.id);
 
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.polish.title}</h2>
-      <span class="kpi-chip ${evalPol.allPassed ? 'ok' : 'warn'}" id="polKpi">
-        ${evalPol.allPassed ? '鏡面仕上げ完了' : `完了 ${pol.spots.filter(s => s.status === 'mirror_ok').length}/${pol.spots.length}`}
-      </span>
+      <h2>${stepHeadingText('polish')}</h2>
+      <div class="row-inline">
+        ${!machine.guided ? `<button type="button" class="chip-btn" id="btnAskMentor" style="border-color:var(--amber);color:var(--amber)">${iconSvg('help', 13)}<span>先輩に聞く</span></button>` : ''}
+        <span class="kpi-chip ${evalPol.allPassed ? 'ok' : 'warn'}" id="polKpi">${evalPol.allPassed ? '鏡面完了' : `${evalPol.completedCount}/${evalPol.totalSpots}`}</span>
+      </div>
     </div>
     ${pol.spots.length > 1 ? `
-      <div class="control-grid">
+      <div class="control-row">
         ${pol.spots.map(s => `
           <button type="button" class="tool-btn ${s.id === spot.id ? 'active' : ''} ${s.status === 'mirror_ok' ? 'done' : ''}" data-spot-id="${s.id}">
-            ${iconSvg(s.status === 'mirror_ok' ? 'check' : 'stone', 15)}
-            <span>${s.name} (Ra ${s.currentRa.toFixed(2)})</span>
+            ${iconSvg(s.status === 'mirror_ok' ? 'check' : 'stone', 14)}
+            <span>${s.name} (${s.currentRa.toFixed(2)})</span>
           </button>
         `).join('')}
       </div>
     ` : ''}
-    <div class="canvas-frame">
+    <div class="canvas-frame compact">
       <canvas id="polishCanvas" aria-label="精密研磨キャンバス"></canvas>
     </div>
-    <p class="hint-strip">${spot.guideNote}</p>
+    <p class="mini-guide">
+      <span>${showHint ? spot.guideNote : `対象：${spot.name} — ${spot.symptom}`}</span>
+    </p>
     ${spot.status === 'overcut' ? `
       <button type="button" class="primary-btn danger" id="btnReorderPart">
-        ${iconSvg('warn', 16)}<span>公差オーバー！新品パーツを再手配してやり直す（再手配 ${pol.reOrderCount}回）</span>
+        ${iconSvg('warn', 15)}<span>公差オーバー(-${REORDER_TIME_PENALTY_SEC}秒)！再手配パーツをセット</span>
       </button>
     ` : `
-      <div class="tool-grid">
+      <div class="polish-tool-grid">
         ${POLISH_TOOLS.map(t => `
-          <button type="button" class="tool-btn ${t.id === tool.id ? 'active' : ''}" data-polish-tool="${t.id}">
-            ${iconSvg(t.icon, 16)}
-            <span>${t.name}</span>
+          <button type="button" class="tool-btn ${t.id === tool.id ? 'active' : ''}" data-polish-tool="${t.id}" title="${t.name}">
+            ${iconSvg(t.icon, 14)}
+            <span>${t.shortName}</span>
           </button>
         `).join('')}
       </div>
     `}
     <div class="footer-cta">
-      <button type="button" class="primary-btn ${evalPol.allPassed ? 'success' : ''}" id="btnPolNext">
-        <span>${evalPol.allPassed ? '鏡面研磨完了 — 10,000個エンボス梱包テストへ' : 'このまま10,000個テストへ進む（研磨不足は傷不良になります）'}</span>
+      <button type="button" class="primary-btn ${evalPol.allPassed ? 'success' : 'warn'}" id="btnPolNext">
+        <span>${evalPol.allPassed ? '鏡面研磨完了 — 10,000個梱包テストへ' : `未完了あり (${evalPol.completedCount}/${evalPol.totalSpots}) — そのまま次へ`}</span>
       </button>
     </div>
   `;
 
   const canvas = $('polishCanvas');
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
-
-  function loop() {
+  stopRaf();
+  function loop(now) {
     if (screen !== 'work' || session.steps[session.stepIndex] !== 'polish') return;
     for (let i = anim.sparks.length - 1; i >= 0; i--) {
       const sp = anim.sparks[i];
@@ -911,7 +1149,7 @@ function renderPolishStep() {
     if (anim.overcutFlash > 0) anim.overcutFlash = Math.max(0, anim.overcutFlash - 0.05);
     const activeSpot = session.polish.spots.find(s => s.id === session.polish.activeSpotId) || session.polish.spots[0];
     const activeTool = TOOL_MAP[session.polish.selectedToolId];
-    drawPolishCanvas(canvas, activeSpot, activeTool, anim.polishPos, anim.sparks, anim.overcutFlash);
+    drawPolishCanvas(canvas, activeSpot, activeTool, anim.polishPos, anim.sparks, anim.overcutFlash, now);
     rafId = requestAnimationFrame(loop);
   }
   rafId = requestAnimationFrame(loop);
@@ -936,7 +1174,6 @@ function renderPolishStep() {
     const res = applyPolishStroke(session, activeSpot.id, session.polish.selectedToolId, Math.min(0.95, dist * 1.8));
     audio.polishStroke(session.polish.selectedToolId);
 
-    // 火花・研磨粉生成
     const sparkColor = session.polish.selectedToolId === 'bench_grinder'
       ? '#4ade80'
       : session.polish.selectedToolId === 'diamond_file' || session.polish.selectedToolId === 'router'
@@ -958,6 +1195,11 @@ function renderPolishStep() {
       anim.overcutFlash = 1;
       rubbing = false;
       audio.overcutAlarm();
+      updateShiftClockUi();
+      if (res.justMissed) {
+        showDeliveryMissedScreen();
+        return;
+      }
       setMentor('polish_overcut');
       renderPolishStep();
       return;
@@ -973,11 +1215,13 @@ function renderPolishStep() {
     const evPol = evaluatePolishing(session);
     const kpi = $('polKpi');
     if (kpi) {
-      kpi.textContent = evPol.allPassed
-        ? '鏡面仕上げ完了'
-        : `Ra ${activeSpot.currentRa.toFixed(2)} / 目標 ${activeSpot.targetRa.toFixed(2)}`;
+      kpi.textContent = evPol.allPassed ? '鏡面完了' : `Ra ${activeSpot.currentRa.toFixed(2)}`;
       kpi.className = `kpi-chip ${evPol.allPassed ? 'ok' : 'warn'}`;
     }
+    ws.querySelectorAll('[data-spot-id]').forEach(b => {
+      const sp = session.polish.spots.find(s => s.id === b.dataset.spotId);
+      if (sp) b.querySelector('span').textContent = `${sp.name} (${sp.currentRa.toFixed(2)})`;
+    });
     renderStepRail();
   }
 
@@ -1003,6 +1247,17 @@ function renderPolishStep() {
   };
   canvas.addEventListener('pointerup', stopRub);
   canvas.addEventListener('pointercancel', stopRub);
+
+  const askBtn = $('btnAskMentor');
+  if (askBtn) {
+    askBtn.addEventListener('click', () => {
+      if (!session.polish.hintShownIds.includes(spot.id)) {
+        session.polish.hintShownIds.push(spot.id);
+      }
+      setMentor({ mood: 'smirk', text: spot.guideNote });
+      renderPolishStep();
+    });
+  }
 
   ws.querySelectorAll('[data-spot-id]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1043,8 +1298,8 @@ function renderEmbossStep() {
 
   ws.innerHTML = `
     <div class="step-title-row">
-      <h2>${STEP_META.emboss.title}</h2>
-      <span class="kpi-chip" id="embossStatusChip">待機中（目標 1.00%以下）</span>
+      <h2>${stepHeadingText('emboss')}</h2>
+      <span class="kpi-chip" id="embossStatusChip">合格基準 1.00%以下</span>
     </div>
     <div class="canvas-frame">
       <canvas id="embossCanvas" aria-label="10,000個エンボス梱包ライン"></canvas>
@@ -1058,11 +1313,11 @@ function renderEmbossStep() {
         <div class="progress-fill" id="embossBar" style="width:0%"></div>
       </div>
     </div>
-    <div class="control-grid">
-      <div class="kpi-chip ${deg.allClean ? 'ok' : 'warn'}">脱脂: ${deg.rate.toFixed(0)}%</div>
-      <div class="kpi-chip ${asm.allOptimal ? 'ok' : 'warn'}">締結: ${asm.allOptimal ? 'OK' : '要注意'}</div>
-      ${hg.applicable ? `<div class="kpi-chip ${hg.passed ? 'ok' : 'warn'}">高さ/隙間: ${hg.passed ? 'OK' : '要注意'}</div>` : ''}
-      <div class="kpi-chip ${pol.allPassed ? 'ok' : 'warn'}">鏡面研磨: ${pol.allPassed ? 'OK' : '不足あり'}</div>
+    <div class="control-row">
+      <div class="kpi-chip ${deg.allClean ? 'ok' : 'warn'}">脱脂 ${deg.rate.toFixed(0)}%</div>
+      <div class="kpi-chip ${asm.allOptimal ? 'ok' : 'warn'}">締結 ${asm.allOptimal ? 'OK' : '要注意'}</div>
+      ${hg.applicable ? `<div class="kpi-chip ${hg.passed ? 'ok' : 'warn'}">高さ/隙間 ${hg.passed ? 'OK' : '要注意'}</div>` : ''}
+      <div class="kpi-chip ${pol.allPassed ? 'ok' : 'warn'}">研磨 ${pol.allPassed ? '鏡面OK' : `${pol.completedCount}/${pol.totalSpots}`}</div>
     </div>
     <div class="footer-cta">
       <button type="button" class="primary-btn" id="btnRunEmboss">
@@ -1077,24 +1332,22 @@ function renderEmbossStep() {
   anim.embossDefects = 0;
   anim.embossTapeOffset = 0;
   anim.embossPulse = 'ok';
-
   drawEmbossCanvas(canvas, 0, EMBOSS_TARGET_COUNT, 0, 0, 'ok');
 
   $('btnRunEmboss').addEventListener('click', () => {
     if (anim.embossRunning) return;
     audio.unlock();
-    session.elapsedSec = Math.max(1, Math.floor((performance.now() - session.startedAtMs) / 1000));
-    const result = simulateEmbossRun(session, EMBOSS_TARGET_COUNT, session.seed + session.elapsedSec);
-    anim.embossRunning = true;
+    const result = simulateEmbossRun(session, EMBOSS_TARGET_COUNT, session.seed + Math.round(session.elapsedSec));
+    anim.embossRunning = true; // 稼働アニメ中は納期タイマー自動一時停止
     anim.embossResult = result;
     anim.embossStartMs = performance.now();
     anim.lastTickBucket = -1;
 
     $('btnRunEmboss').disabled = true;
-    $('embossStatusChip').textContent = '高速稼働中...';
+    $('embossStatusChip').textContent = '高速稼働中…';
     setMentor('emboss_running');
 
-    const durationMs = 3000;
+    const durationMs = 2800;
     function step(now) {
       if (!anim.embossRunning) return;
       const t = Math.min(1, (now - anim.embossStartMs) / durationMs);
@@ -1107,14 +1360,14 @@ function renderEmbossStep() {
       anim.embossTapeOffset += 9.5;
       anim.embossPulse = curDefects > prevDefects ? 'ng' : 'ok';
 
-      const bucket = Math.floor(t * 28);
+      const bucket = Math.floor(t * 26);
       if (bucket !== anim.lastTickBucket) {
         anim.lastTickBucket = bucket;
         audio.embossTick(anim.embossPulse === 'ng');
       }
 
       drawEmbossCanvas(canvas, curCount, EMBOSS_TARGET_COUNT, curDefects, anim.embossTapeOffset, anim.embossPulse);
-      $('embossCountText').textContent = `${String(curCount).padStart(5, '0')} / 10,000個（NG ${curDefects}個）`;
+      $('embossCountText').textContent = `${String(curCount).padStart(5, '0')} / 10,000個（NG ${curDefects}）`;
       const bar = $('embossBar');
       bar.style.width = `${(curCount / EMBOSS_TARGET_COUNT) * 100}%`;
       bar.className = `progress-fill ${curCount > 0 && (curDefects / curCount) * 100 > 1.0 ? 'ng' : 'ok'}`;
@@ -1150,30 +1403,36 @@ function showEmbossResult(result) {
   setScreen('result');
   if (result.passed) {
     audio.passFanfare();
-    setMentor('emboss_pass');
+    setMentor(result.onTimeBonus ? 'emboss_pass_ontime' : 'emboss_pass_overtime');
   } else {
     audio.failBuzzer();
     setMentor('emboss_fail');
   }
 
   const machine = MACHINE_MAP[session.machineId];
+  const shiftSummary = result.shiftStatus === 'unlimited'
+    ? '無制限モード'
+    : result.onTimeBonus
+      ? `定時退社ボーナス (${result.shiftClockText})`
+      : `残業 ${Math.floor(result.overtimeMinutes / 60)}h${String(result.overtimeMinutes % 60).padStart(2, '0')}m (${result.shiftClockText})`;
+
   const card = $('resultCard');
   card.innerHTML = `
     <div class="verdict-banner ${result.passed ? '' : 'fail'}">
       <div class="hero-eyebrow">${machine.code} / ${machine.name}</div>
       <h2>${result.passed ? '出荷合格 — SHIPMENT PASSED' : '差し戻し — QUALITY REJECTED'}</h2>
-      <p class="hero-meta">10,000個エンボス梱包検査：${result.defectCount}個不良（不良率 ${result.defectRatePct.toFixed(2)}% / 合格基準 1.00%以下）</p>
+      <p class="hero-meta">不良 ${result.defectCount}個 (${result.defectRatePct.toFixed(2)}% / 基準1.00%以下) ・ ${shiftSummary}</p>
     </div>
 
     <div class="result-stats">
-      <div class="stat-tile"><small>良品数 / 検査数</small><strong>${result.goodCount.toLocaleString()} / 10,000</strong></div>
+      <div class="stat-tile"><small>良品 / 検査数</small><strong>${result.goodCount.toLocaleString()} / 10,000</strong></div>
       <div class="stat-tile"><small>不良数（不良率）</small><strong style="color:${result.passed ? 'var(--green)' : 'var(--red)'}">${result.defectCount}個 (${result.defectRatePct.toFixed(2)}%)</strong></div>
-      <div class="stat-tile"><small>評価ランク</small><strong>RANK ${result.rank}</strong></div>
+      <div class="stat-tile"><small>評価ランク</small><strong>RANK ${result.rank}${result.onTimeBonus ? ' [定時]' : ''}</strong></div>
       <div class="stat-tile"><small>作業時間 / 再手配</small><strong>${formatTime(result.elapsedSec)} / ${result.reOrderCount}回</strong></div>
     </div>
 
-    <div class="sub-card">
-      <div class="sub-card-head">
+    <div class="breakdown-wrap">
+      <div class="sub-panel-head">
         <span>不良内訳レポート</span>
         <span class="kpi-chip ${result.passed ? 'ok' : 'ng'}">${result.passed ? '1.00%以下' : '1.00%超過'}</span>
       </div>
@@ -1187,32 +1446,31 @@ function showEmbossResult(result) {
       </ul>
     </div>
 
-    ${!result.passed && result.returnStepIds.length > 0 ? `
-      <div class="sub-card">
-        <div class="sub-card-head"><span>差し戻し再調整（該当工程へ直接戻る）</span></div>
-        <div class="control-grid">
+    <div class="result-actions">
+      ${!result.passed && result.returnStepIds.length > 0 ? `
+        <div class="control-row">
           ${result.returnStepIds.map(sid => `
             <button type="button" class="primary-btn danger" data-rework-step="${sid}">
-              <span>${STEP_META[sid].short}工程へ戻って再調整</span>
+              <span>${STEP_META[sid].short}へ戻って再調整</span>
             </button>
           `).join('')}
         </div>
+      ` : ''}
+      <div class="row-inline">
+        <button type="button" class="primary-btn ${result.passed ? 'success' : ''}" id="btnResultTitle" style="flex:1">
+          <span>号機選択へ戻る</span>
+        </button>
+        <button type="button" class="chip-btn" id="btnResultRetry" style="min-height:42px;padding-inline:12px">
+          <span>最初から</span>
+        </button>
       </div>
-    ` : ''}
-
-    <div class="row-inline">
-      <button type="button" class="primary-btn ${result.passed ? 'success' : ''}" id="btnResultTitle" style="flex:1">
-        <span>号機選択へ戻る</span>
-      </button>
-      <button type="button" class="chip-btn" id="btnResultRetry" style="min-height:44px;padding-inline:14px">
-        <span>同じ号機を最初から</span>
-      </button>
     </div>
   `;
 
   card.querySelectorAll('[data-rework-step]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = session.steps.indexOf(btn.dataset.reworkStep);
+      lastTickMs = performance.now();
       setScreen('work');
       openStep(idx >= 0 ? idx : 0);
     });
@@ -1223,51 +1481,99 @@ function showEmbossResult(result) {
 }
 
 // ============================================================
-// 工具・測定具リファレンスモーダル（全14種）
+// 工具・ユニットリファレンス＆設計図モーダル
 // ============================================================
-function mountReferenceModal() {
+function renderRefList() {
   const list = $('refList');
-  list.innerHTML = TOOLS.map(t => `
-    <article class="ref-item">
-      <div class="ref-ico-box">${iconSvg(t.icon, 20)}</div>
-      <div>
-        <h3>${t.name} <span class="mono-code">${t.category}</span></h3>
-        <div class="ref-spec">${t.spec}</div>
-        <p>${t.desc}</p>
-      </div>
-    </article>
-  `).join('');
+  if (activeRefTab === 'tools') {
+    list.innerHTML = TOOLS.map(t => `
+      <article class="ref-item">
+        <div class="ref-ico-box">${iconSvg(t.icon, 18)}</div>
+        <div>
+          <h3>${t.name} <span class="mono-code">${t.category}</span></h3>
+          <div class="ref-spec">${t.spec}</div>
+          <p>${t.desc}</p>
+        </div>
+      </article>
+    `).join('');
+  } else {
+    list.innerHTML = UNIT_CATALOG.map((u, idx) => `
+      <article class="ref-item">
+        <div class="ref-ico-box">P${idx + 1}</div>
+        <div>
+          <h3>POS-${idx + 1}：${u.name}</h3>
+          <div class="ref-spec">${u.boltSpec} / トルク ${u.torqueSpec}</div>
+          <p>${u.desc}</p>
+        </div>
+      </article>
+    `).join('');
+  }
+}
 
-  const dialog = $('refModal');
+function mountModals() {
+  renderRefList();
+  document.querySelectorAll('[data-ref-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeRefTab = btn.dataset.refTab;
+      document.querySelectorAll('[data-ref-tab]').forEach(b => {
+        const active = b.dataset.refTab === activeRefTab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      renderRefList();
+    });
+  });
+
+  const wireBackdrop = dialog => {
+    dialog.addEventListener('click', ev => {
+      if (ev.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) {
+        dialog.close();
+      }
+    });
+  };
+
+  const refDialog = $('refModal');
   $('btnReference').addEventListener('click', () => {
     audio.unlock();
-    dialog.showModal();
+    refDialog.showModal();
   });
-  $('btnCloseRef').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', ev => {
-    if (ev.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) {
-      dialog.close();
-    }
-  });
+  $('btnCloseRef').addEventListener('click', () => refDialog.close());
+  wireBackdrop(refDialog);
+
+  const bpDialog = $('blueprintModal');
+  $('btnCloseBp').addEventListener('click', () => bpDialog.close());
+  wireBackdrop(bpDialog);
 }
 
 // ============================================================
 // 初期化
 // ============================================================
 function init() {
-  $('brandCompany').textContent = COMPANY.name;
-  $('brandSub').textContent = COMPANY.division;
+  $('brandCompany').textContent = COMPANY.shortName;
+  $('brandSub').textContent = COMPANY.shortDivision;
   $('versionPill').textContent = APP_VERSION;
   $('mentorName').textContent = COMPANY.mentor.name;
   $('mentorRole').textContent = COMPANY.mentor.badge;
-  $('protagonistMeta').textContent = `${COMPANY.protagonist.profile} / 目標：10,000個エンボス梱包 不良率 1.00%以下`;
-  $('btnBackTitle').innerHTML = iconSvg('back', 18);
-  $('btnReference').innerHTML = `${iconSvg('book', 15)}<span>工具図鑑</span>`;
+  $('protagonistMeta').textContent = `${COMPANY.protagonist.profile} / 10,000個梱包 1.00%以下で出荷合格`;
+  $('btnBackTitle').innerHTML = iconSvg('back', 16);
+  $('btnReference').innerHTML = `${iconSvg('book', 14)}<span>図鑑</span>`;
 
   updateMuteUi();
-  mountReferenceModal();
+  updateTimerToggleUi();
+  mountModals();
+
+  $('btnTimerOn').addEventListener('click', () => {
+    store.timerEnabled = true;
+    saveStorage(store);
+    updateTimerToggleUi();
+  });
+  $('btnTimerOff').addEventListener('click', () => {
+    store.timerEnabled = false;
+    saveStorage(store);
+    updateTimerToggleUi();
+  });
 
   $('btnMute').addEventListener('click', () => {
     audio.setMuted(!audio.isMuted());
@@ -1277,7 +1583,6 @@ function init() {
   });
 
   $('btnBackTitle').addEventListener('click', renderTitleScreen);
-
   renderTitleScreen();
 }
 

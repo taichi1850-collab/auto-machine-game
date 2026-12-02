@@ -1,9 +1,11 @@
-// 社名・製品名・工具14種・ステージ構成・ヒキチ先輩セリフの一元定義
-// 将来の社名・号機名・工具名称の変更はこのファイルのみで完結する。
+// 社名・製品名・業界標準7ユニット・工具14種・ステージ構成・ヒキチ先輩セリフの一元定義
+// 将来の名称変更はこの1ファイルだけで完結する。
 
 export const COMPANY = Object.freeze({
   name: '松江精密工業株式会社',
+  shortName: '松江精密工業',
   division: 'コネクタ事業本部 製造一課 自動機組み立て係',
+  shortDivision: '製造一課 自動機組立係',
   protagonist: Object.freeze({
     age: 18,
     profile: '18歳・高卒・新入社員1年目',
@@ -13,63 +15,132 @@ export const COMPANY = Object.freeze({
     id: 'hikichi',
     name: 'ヒキチ先輩',
     role: '指導係 / 自動機組立ベテラン',
-    badge: '製造一課 指導係',
-    profile: '高卒・元ヤンキー気質・喫煙者・作業帽は後ろ向き。口は荒いが手先と精度は工場随一。'
+    badge: '指導係',
+    profile: '高卒・元ヤン気質・喫煙者・作業帽は後ろ向き。口は荒いが手先と精度は工場随一。'
   })
 });
+
+// 業界標準7ユニット定義（設計図＆工具図鑑のユニットタブ共通マスター）
+export const UNIT_CATALOG = Object.freeze([
+  {
+    id: 'frame',
+    name: 'フレーム',
+    shortName: 'フレーム',
+    boltSpec: 'M5 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: '自動機全体の剛性を支える精密定盤＆架台ベース。すべての基準面になる。'
+  },
+  {
+    id: 'feeder',
+    name: 'パーツフィーダー',
+    shortName: 'フィーダー',
+    boltSpec: 'M4 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: '螺旋トラック付き振動ボウルでモールド樹脂ハウジングを一定姿勢に整列供給する。'
+  },
+  {
+    id: 'reel',
+    name: 'リール',
+    shortName: 'リール',
+    boltSpec: 'M4 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: 'フープ状に連なったメッキ加工金属端子を一定テンションで送り出す供給リール。'
+  },
+  {
+    id: 'stitch',
+    name: 'ステッチ',
+    shortName: 'ステッチ',
+    boltSpec: 'M4 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: '金属端子をフープから切り離し、ハウジングの溝へ高速かつ正確に圧入する打込み部。'
+  },
+  {
+    id: 'insert',
+    name: 'インサート',
+    shortName: 'インサート',
+    boltSpec: 'M3 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: 'ロック部品（アクチュエータ）や補強金具を精密シリンダーで挿入組付するユニット。'
+  },
+  {
+    id: 'gap',
+    name: 'ギャップ',
+    shortName: 'ギャップ',
+    boltSpec: 'M3 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: 'カメラとリング照明で端子浮き・ピッチズレ・ギャップを全数画像検査するユニット。'
+  },
+  {
+    id: 'emboss',
+    name: 'エンボス',
+    shortName: 'エンボス',
+    boltSpec: 'M4 六角ボルト',
+    torqueSpec: '68-86%',
+    desc: '検査合格品をポケット付きエンボステープへ収納・熱圧着し、出荷リールへ巻き取る。'
+  }
+]);
+
+export const UNIT_CATALOG_MAP = Object.freeze(Object.fromEntries(UNIT_CATALOG.map(u => [u.id, u])));
 
 export const TOOLS = Object.freeze([
   {
     id: 'isosol',
     name: 'アイソゾール',
+    shortName: 'アイソゾール',
     category: '洗浄',
     spec: '精密金属用 脱脂溶剤',
-    desc: '入荷部品の防錆油を完全に落とす脱脂溶剤。拭き残すと後工程でコネクタ油シミ不良になる。',
+    desc: '入荷部品の防錆油へ噴射して油膜を浮かす脱脂溶剤。その後ウエスで完全に拭き取る。',
     icon: 'spray'
   },
   {
     id: 'pb_hex',
     name: 'PB六角レンチ',
+    shortName: 'PB六角レンチ',
     category: '組立',
     spec: 'スイス製 精密六角棒スパナ',
-    desc: 'ユニット固定用の高精度六角レンチ。指先の感覚で適正トルク帯にピタリと止める。',
+    desc: 'ユニット固定用の高精度六角レンチ。長押し締付で適正トルク帯にピタリと止める。',
     icon: 'wrench'
   },
   {
     id: 'hex_bolt',
     name: '六角ボルト',
+    shortName: '六角ボルト',
     category: '組立',
-    spec: 'M4 / M5 六角穴付ボルト',
-    desc: '各ユニットを定盤ベースへ締結するボルト。緩みは振動ズレ、締めすぎはベース歪みを招く。',
+    spec: 'M3 / M4 / M5 六角穴付ボルト',
+    desc: '各ユニットを定盤ベースへ締結するボルト。緩みは微振動、締めすぎはベース歪みを招く。',
     icon: 'bolt'
   },
   {
     id: 'block_gauge',
     name: 'ブロックゲージ',
+    shortName: 'ブロック',
     category: '測定',
     spec: '0級 鋼製ゲージブロック',
-    desc: '複数のブロックをリンギングで積み上げ、ピックのゼロ点基準高さを厳密に作る。',
+    desc: '複数ブロックをリンギングで積み上げ、ピックのゼロ点基準高さを厳密に作る。',
     icon: 'blocks'
   },
   {
     id: 'pick_gauge',
     name: 'ピック',
+    shortName: 'ピック',
     category: '測定',
     spec: 'てこ式ダイヤルゲージ＋ハイトゲージ',
-    desc: '1目盛り0.01mmの精密針で基準面との段差を読み取る。0.00mm（±0.01mm）が勝負。',
+    desc: '1目盛り0.01mmの精密針で基準面との段差を読み取る。0.000mm（±0.010mm）が勝負。',
     icon: 'dial'
   },
   {
     id: 'thickness_gauge',
     name: 'シック',
+    shortName: 'シック',
     category: '測定',
     spec: 'シックネスゲージ 0.01〜0.50mm',
-    desc: '極薄リーフをレール隙間に差し込み、引き抜き抵抗で正確なクリアランスを確認する。',
+    desc: '極薄金属リーフをレール隙間に差し込み、引き抜き抵抗で正確なクリアランスを確認する。',
     icon: 'feeler'
   },
   {
     id: 'tweezers',
     name: 'ピンセット',
+    shortName: 'ピンセット',
     category: '検査',
     spec: '非磁性 精密先細ピンセット',
     desc: '試運転で流したFPCコネクタを傷つけずに摘み上げ、顕微鏡ステージへ運ぶ。',
@@ -78,17 +149,19 @@ export const TOOLS = Object.freeze([
   {
     id: 'microscope',
     name: '顕微鏡',
+    shortName: '顕微鏡',
     category: '検査',
     spec: '実体顕微鏡 20x / 40x / 80x',
-    desc: '肉眼では見えないモールド擦り傷やメッキ端子の極細線傷を拡大観察して特定する。',
+    desc: '肉眼では見えないモールド擦り傷や金メッキ端子の極細線傷を拡大観察して特定する。',
     icon: 'microscope'
   },
   {
     id: 'diamond_file',
     name: 'ダイヤモンドヤスリ',
+    shortName: 'ダイヤヤスリ',
     category: '研磨（粗）',
     spec: '電着ダイヤ #400 / 粗削り用',
-    desc: '大きなバリを素早く落とす。切削力が強いため、仕上げ域で使い続けると公差オーバーになる。',
+    desc: '大きなバリを素早く落とす。切削力が強いため仕上げ域で使い続けると公差オーバーになる。',
     icon: 'file',
     polish: {
       tier: 'coarse',
@@ -102,6 +175,7 @@ export const TOOLS = Object.freeze([
   {
     id: 'oil_stone',
     name: 'オイルストーン',
+    shortName: 'オイルストーン',
     category: '研磨（中）',
     spec: '油砥石 #1000 / 平面当たり出し',
     desc: '摺動面のうねりや中程度の傷を平らに整える中仕上げ砥石。平面精度を保ちやすい。',
@@ -118,6 +192,7 @@ export const TOOLS = Object.freeze([
   {
     id: 'fiber_stone',
     name: 'ファイバーストーンスティック',
+    shortName: 'ファイバー砥石',
     category: '研磨（細溝）',
     spec: 'セラミック繊維砥石 #1200',
     desc: '狭い溝や搬送レール入口の細部に入り込む棒状砥石。バリ取り後のエッジ仕上げに最適。',
@@ -134,6 +209,7 @@ export const TOOLS = Object.freeze([
   {
     id: 'arkansas_stone',
     name: 'アルカンサスストーン',
+    shortName: 'アルカンサス',
     category: '研磨（超精密）',
     spec: '天然ハード砥石 #3000相当',
     desc: '削りすぎを抑えながら面粗さを極限まで整える超精密手仕上げ用砥石。',
@@ -150,6 +226,7 @@ export const TOOLS = Object.freeze([
   {
     id: 'router',
     name: 'リューター',
+    shortName: 'リューター',
     category: '研磨（電動）',
     spec: '高速マイクログラインダー',
     desc: '曲面や微細R部の素早い仕上げに使う電動工具。当てすぎると一気に寸法が飛ぶので慎重に。',
@@ -166,6 +243,7 @@ export const TOOLS = Object.freeze([
   {
     id: 'bench_grinder',
     name: '両頭グラインダー（緑のバフ／青棒）',
+    shortName: '緑バフ・青棒',
     category: '研磨（鏡面）',
     spec: 'パーツ取り外し鏡面バフ仕上げ',
     desc: '部品を外して青棒を付けた緑バフで磨き上げる最終鏡面工程。メッキ端子への傷を根絶する。',
@@ -184,45 +262,58 @@ export const TOOLS = Object.freeze([
 export const TOOL_MAP = Object.freeze(Object.fromEntries(TOOLS.map(t => [t.id, t])));
 export const POLISH_TOOLS = Object.freeze(TOOLS.filter(t => Boolean(t.polish)));
 
+function buildMachineUnits(unitIds) {
+  return unitIds.map((id, idx) => {
+    const base = UNIT_CATALOG_MAP[id];
+    const count = unitIds.length;
+    const slotX = count === 1 ? 0.5 : 0.11 + (0.78 * idx) / (count - 1);
+    return Object.freeze({
+      ...base,
+      posIndex: idx + 1,
+      posLabel: `POS-${idx + 1}`,
+      slotX,
+      slotY: 0.46
+    });
+  });
+}
+
 export const MACHINES = Object.freeze([
   {
     id: 'miniflex_175_st_1',
     stageNumber: 1,
     code: 'MF-175-01',
     name: 'MINIFLEX 175-ST 1号機',
-    subtitle: '研修機（ヒキチ先輩ナビ付き）',
+    subtitle: '研修機（4ユニット・先輩ナビ付き）',
     connectorSpec: '0.5mmピッチ FPCコネクタ（標準品）',
     difficulty: 'TRAINING',
     unlocked: true,
     guided: true,
+    timeLimitSec: 240, // 150s定時 + 90s残業
+    regularSec: 150,
     steps: ['degrease', 'assembly', 'inspect', 'polish', 'emboss'],
     degreaseParts: [
-      { id: 'rail_entry_plate', name: '搬送レール入口ブロック', material: 'SKD11 焼入れ鋼', requiredStrokes: 14 },
-      { id: 'base_guide', name: 'ガイド基準プレート', material: 'S50C 研磨仕上げ', requiredStrokes: 14 }
+      { id: 'rail_entry_plate', name: 'フィーダー出口ブロック', material: 'SKD11 焼入れ鋼', requiredStrokes: 10 },
+      { id: 'base_guide', name: 'ガイド基準プレート', material: 'S50C 研磨仕上げ', requiredStrokes: 10 }
     ],
-    assemblyUnits: [
-      { id: 'feeder', name: 'パーツ供給部', slotX: 0.17, slotY: 0.36, bolts: 1, label: 'U1' },
-      { id: 'rail', name: '搬送レール', slotX: 0.48, slotY: 0.36, bolts: 1, label: 'U2' },
-      { id: 'emboss_unit', name: 'エンボス梱包部', slotX: 0.80, slotY: 0.36, bolts: 1, label: 'U3' }
-    ],
+    assemblyUnits: buildMachineUnits(['frame', 'feeder', 'stitch', 'emboss']),
     heightGap: null,
     defects: [
       {
         id: 'housing_burr',
         label: 'ハウジング側面 擦り傷',
         partType: 'housing',
-        desc: 'モールド側面に鋭い一本の線傷。入口のエッジバリが当たっている。',
+        desc: 'モールド側面に鋭い一本の線傷。搬送レール入口のエッジバリが当たっている。',
         x: 0.34,
         y: 0.44,
         radius: 0.13,
         minZoom: 40,
         correctCausePartId: 'rail_entry',
-        guideHint: '顕微鏡を40x以上にして、黒いモールド左側の白い線傷をタップしろ。'
+        guideHint: '40x以上に拡大し、黒モールド左側の白い線傷をタップしろ。'
       }
     ],
     causeCandidates: [
       { id: 'rail_entry', name: '搬送レール入口エッジ', note: 'ワーク進入時の段差・微小バリ発生箇所' },
-      { id: 'feeder_chute', name: '供給シュート底面', note: '振動送り面（今回は異常なし）' },
+      { id: 'feeder_chute', name: 'フィーダー底面', note: '振動送り面（今回は異常なし）' },
       { id: 'reel_roller', name: 'エンボス巻取ローラー', note: 'テープ送り部（コネクタ側面には非接触）' }
     ],
     polishSpots: [
@@ -236,7 +327,7 @@ export const MACHINES = Object.freeze([
         targetRa: 0.25,
         maxWearUm: 18.0,
         recommendedTools: ['diamond_file', 'fiber_stone'],
-        guideNote: '最初はダイヤモンドヤスリでRa 1.2前後までバリを落とし、ファイバーストーンスティックに持ち替えてRa 0.25以下まで仕上げろ。'
+        guideNote: 'ダイヤヤスリでRa 1.2前後までバリを落とし、ファイバー砥石に持ち替えてRa 0.25以下へ仕上げろ。'
       }
     ]
   },
@@ -245,30 +336,27 @@ export const MACHINES = Object.freeze([
     stageNumber: 2,
     code: 'MF-175-02',
     name: 'MINIFLEX 175-ST 2号機',
-    subtitle: '実践機（全6工程・フル調整）',
+    subtitle: '実践機（業界標準7ユニット・全6工程）',
     connectorSpec: '0.3mm狭ピッチ FPCコネクタ（金メッキ端子）',
     difficulty: 'PRODUCTION',
     unlocked: true,
     guided: false,
+    timeLimitSec: 330, // 200s定時 + 130s残業
+    regularSec: 200,
     steps: ['degrease', 'assembly', 'height_gap', 'inspect', 'polish', 'emboss'],
     degreaseParts: [
-      { id: 'supply_base', name: '供給ユニットベース', material: 'S50C 研磨板', requiredStrokes: 15 },
-      { id: 'transfer_rail', name: '精密搬送レール', material: 'SKD11 焼入れ鋼', requiredStrokes: 16 },
-      { id: 'press_block', name: '圧入パンチホルダー', material: '超硬合金ラップ面', requiredStrokes: 15 }
+      { id: 'supply_base', name: '供給ユニットベース', material: 'S50C 研磨板', requiredStrokes: 10 },
+      { id: 'transfer_rail', name: '精密搬送レール', material: 'SKD11 焼入れ鋼', requiredStrokes: 11 },
+      { id: 'press_block', name: 'ステッチ圧入ホルダー', material: '超硬ラップ面', requiredStrokes: 10 }
     ],
-    assemblyUnits: [
-      { id: 'feeder', name: '供給部', slotX: 0.14, slotY: 0.36, bolts: 1, label: 'U1' },
-      { id: 'rail', name: '搬送レール', slotX: 0.38, slotY: 0.36, bolts: 1, label: 'U2' },
-      { id: 'press', name: '圧入部', slotX: 0.62, slotY: 0.36, bolts: 1, label: 'U3' },
-      { id: 'emboss_unit', name: 'エンボス梱包部', slotX: 0.85, slotY: 0.36, bolts: 1, label: 'U4' }
-    ],
+    assemblyUnits: buildMachineUnits(['frame', 'feeder', 'reel', 'stitch', 'insert', 'gap', 'emboss']),
     heightGap: {
       targetHeightMm: 24.35,
       initialHeightMm: 24.424,
       minHeightMm: 24.25,
       maxHeightMm: 24.45,
       targetGapMm: 0.05,
-      specLabel: '圧入基準高さ 24.35mm（±0.01mm） / レール隙間 0.05mm'
+      specLabel: '基準高さ 24.35mm（±0.010mm） / 隙間 0.05mm'
     },
     defects: [
       {
@@ -281,26 +369,26 @@ export const MACHINES = Object.freeze([
         radius: 0.12,
         minZoom: 40,
         correctCausePartId: 'guide_slide',
-        guideHint: 'モールド上側の擦れ跡を40x以上で観察して特定。'
+        guideHint: 'モールド上側の白化擦れを40x以上で特定。'
       },
       {
         id: 'terminal_line_scratch',
         label: 'メッキ端子 鏡面線傷',
         partType: 'terminal',
-        desc: '金メッキ端子に極細の引っ掻き傷。圧入パンチ側面の仕上げ不足。',
+        desc: '金メッキ端子に極細の引っ掻き傷。ステッチ圧入パンチ側面の仕上げ不足。',
         x: 0.66,
         y: 0.56,
         radius: 0.11,
         minZoom: 80,
         correctCausePartId: 'press_punch',
-        guideHint: '80xへ倍率を上げ、右側の金色端子上の極細線傷を特定。'
+        guideHint: '80xで右側の金メッキ端子上の極細線傷を特定。'
       }
     ],
     causeCandidates: [
       { id: 'guide_slide', name: 'ガイド摺動面', note: 'ハウジング上縁が滑走する精密平面' },
-      { id: 'press_punch', name: '圧入パンチ側面', note: 'メッキ端子を押し込む曲面・側面エッジ' },
+      { id: 'press_punch', name: 'ステッチパンチ側面', note: 'メッキ端子を押し込む曲面・側面エッジ' },
       { id: 'rail_entry', name: '搬送レール入口エッジ', note: '入口面取り部（2号機は加工済み）' },
-      { id: 'tape_seal_head', name: 'トップテープ熱溶着ヘッド', note: '梱包後のカバーシール部' }
+      { id: 'tape_seal_head', name: 'エンボス熱圧着ヘッド', note: '梱包後のカバーシール部' }
     ],
     polishSpots: [
       {
@@ -313,19 +401,19 @@ export const MACHINES = Object.freeze([
         targetRa: 0.14,
         maxWearUm: 12.0,
         recommendedTools: ['oil_stone', 'arkansas_stone'],
-        guideNote: 'オイルストーンで平面の当たりを出し、アルカンサスストーンで削りすぎずにRa 0.14以下へ仕上げろ。'
+        guideNote: 'オイルストーンで平面の当たりを出し、アルカンサスで削りすぎずにRa 0.14以下へ仕上げろ。'
       },
       {
         id: 'press_punch',
         defectId: 'terminal_line_scratch',
-        name: '圧入パンチ側面',
+        name: 'ステッチパンチ側面',
         symptom: 'メッキ端子線傷の原因（曲面微細傷）',
         tags: ['curve', 'punch', 'mirror'],
         initialRa: 1.85,
         targetRa: 0.08,
         maxWearUm: 10.0,
         recommendedTools: ['router', 'bench_grinder'],
-        guideNote: 'リューター（またはファイバーストーン）でR部の傷を落とし、最後は取り外して両頭グラインダー（緑のバフ／青棒）で鏡面（Ra 0.08以下）にしろ。'
+        guideNote: 'リューターでR部の傷を落とし、最後は取り外して緑バフ・青棒（両頭グラインダー）でRa 0.08以下の鏡面にしろ。'
       }
     ]
   },
@@ -369,63 +457,71 @@ export const MACHINE_MAP = Object.freeze(Object.fromEntries(MACHINES.map(m => [m
 export const HIKICHI_LINES = Object.freeze({
   title: {
     mood: 'neutral',
-    text: 'おう新人、ぼさっと突っ立ってんな。松江精密の自動機は0.01mmで泣く世界だ。まずは1号機から体で覚えろ。'
+    text: 'おう新人、ぼさっと突っ立ってんな。松江精密の自動機は0.01mmと納期が命だ。まずは1号機から体で覚えろ。'
   },
   degrease_start: {
     mood: 'neutral',
-    text: '入荷部品の防錆油はアイソゾールで根こそぎ落とせ。油が残ってりゃ出荷検査で一発アウトだぞ。'
+    text: '入荷部品の防錆油は、まずアイソゾールを吹き付けて浮かせてからウエスで拭き上げろ。油残しは即不良だぞ。'
   },
-  degrease_wrong_tool: {
+  degrease_sprayed: {
+    mood: 'smirk',
+    text: 'よし、油膜が浮いたな。ウエスに持ち替えて指でキュッキュと拭き上げろ！'
+  },
+  degrease_need_spray: {
     mood: 'glare',
-    text: '何持ってんだコラ！脱脂はアイソゾールを使えって教えただろ。'
+    text: 'アイソゾール吹かずに乾拭きして油が落ちるかボケ！先に溶剤を吹き付けろ。'
   },
   degrease_good: {
     mood: 'approve',
-    text: 'よし、キュッキュ鳴るくらい綺麗に落ちたな。こういう下ごしらえをサボる奴は一生二流だ。'
+    text: 'よし、ヘアラインが光るくらい綺麗に落ちたな。下ごしらえをサボる奴は一生二流だ。'
   },
   assembly_start: {
     mood: 'neutral',
-    text: 'ベース図面の定位置にユニットを載せて、PB六角レンチと六角ボルトで締めろ。緑の適正トルク帯でピタッと止めろよ。'
+    text: '「設計図（組図）」で順番とPOS位置を確認してユニットを載せろ。締付ボタン長押しでPB六角レンチを緑帯に止めろよ。'
+  },
+  assembly_wrong_order: {
+    mood: 'angry',
+    text: 'おい、設計図（組図）をよく見ろ！順番も位置も違ってんじゃねぇか！'
   },
   assembly_torque_ok: {
     mood: 'smirk',
-    text: 'おっ、手首の止め方が悪くねぇな。ガタもなく歪みもねぇ、上出来だ。'
+    text: 'おっ、手首の止め方が悪くねぇな。ガタもなく歪みもねぇ、次のPOSへ行くぞ。'
   },
   assembly_torque_bad: {
     mood: 'angry',
-    text: 'バカヤロウ！締めすぎても緩すぎても搬送が狂うんだよ。手加減ってもんを覚えろ！'
+    text: 'バカヤロウ！締めすぎても緩すぎても搬送が狂うんだよ。長押しを緑帯で離せ！'
   },
   height_start: {
     mood: 'neutral',
-    text: 'ブロックゲージで基準高さを積んで、ピックの針を0.00mm（±0.01mm）に追い込め。終わったらシックで隙間も測るぞ。'
+    text: '①ブロックで基準を積み、②ピックの針を0.000mm（±0.010mm）に追い込め。最後は③シックで隙間確認だ。'
   },
   height_blocks_ok: {
     mood: 'smirk',
-    text: '基準ブロックの計算は合ってるな。次はピックを当てて微調整だ、息止めて追い込め。'
+    text: 'ブロックのリンギングは合ってるな。次は②ピックで針を0.000mmに追い込め。'
   },
   height_pick_ok: {
     mood: 'approve',
-    text: 'ピタリ±0.01mm以内だな。よし、次はシックを隙間に通してクリアランスを確認しろ。'
+    text: 'ピタリ±0.010mm以内だな。よし、③シックを隙間に差し込んで感触を確かめろ。'
   },
   height_gap_tight: {
     mood: 'glare',
-    text: 'おい、厚すぎるシックを無理やり突っ込むな！レールに傷がつくだろ。薄い番手を選べ。'
+    text: '引っ掛かって入らねぇだろ！厚いシックを無理に突っ込むな、レールに傷がつくぞ。'
   },
   height_gap_loose: {
     mood: 'neutral',
-    text: 'スカスカだな。もう一段厚いシックで抵抗のあるドンピシャ番手を探せ。'
+    text: 'スカスカだな。もう一段厚いシックでシブい引き抜き感の番手を探せ。'
   },
   height_gap_ok: {
     mood: 'approve',
-    text: 'スッと入って程よい引き抵抗…それが0.05mmの感触だ。忘れんなよ。'
+    text: 'スッと入ってちょうど良いシブい引き抜き感…それが0.05mmだ。忘れんなよ。'
   },
   inspect_start: {
     mood: 'neutral',
-    text: 'テスト流ししたコネクタをピンセットで摘んで顕微鏡に乗せろ。倍率を上げてモールドもメッキ端子も見逃すな。'
+    text: '流れたコネクタをピンセットで摘んで顕微鏡に載せろ。40x・80xでモールドと金メッキ端子を隅まで見ろ。'
   },
   inspect_found: {
     mood: 'smirk',
-    text: 'よく見つけたな！その傷を放置して1万個流したら全数クレームだ。全部洗い出せ。'
+    text: 'よく見つけたな！その傷を放置して1万個流したら全数クレームだ。残りも見逃すな。'
   },
   inspect_need_zoom: {
     mood: 'glare',
@@ -437,15 +533,23 @@ export const HIKICHI_LINES = Object.freeze({
   },
   polish_start: {
     mood: 'neutral',
-    text: '原因が割れたら研磨だ。粗い砥石で削りすぎると公差オーバーで部品お釈迦だぞ。番手を落として鏡面に仕上げろ。'
+    text: '原因が割れたら研磨だ。粗い工具で削りすぎると公差オーバーで部品再手配（-20秒）だぞ。番手を落として鏡面にしろ。'
   },
   polish_overcut: {
     mood: 'angry',
-    text: 'ああっ、やりやがったな！！削りすぎて寸法公差オーバーだ！部品再手配して最初からやり直しだコラ！'
+    text: 'ああっ、やりやがったな！！削りすぎて寸法公差オーバーだ！部品再手配で納期-20秒ロスだコラ！'
   },
   polish_spot_done: {
     mood: 'approve',
     text: 'おぉ…いい艶出てるじゃねぇか。爪も引っ掛からねぇ鏡面だ。その調子だぞ。'
+  },
+  overtime_enter: {
+    mood: 'angry',
+    text: 'おい、17:30回ったぞ！定時オーバー、残業突入だ！22:00の出荷便に間に合わせろ、手を止めんな！'
+  },
+  delivery_missed: {
+    mood: 'angry',
+    text: '22:00だ…出荷便が出ちまったぞ！いくら綺麗に組んでも納期を落としたらプロ失格だ。段取りを見直せ！'
   },
   emboss_ready: {
     mood: 'neutral',
@@ -455,12 +559,16 @@ export const HIKICHI_LINES = Object.freeze({
     mood: 'smirk',
     text: 'いい音で回ってやがるな…目を離すな、カウンタが10,000打つまで気が抜けねぇぞ。'
   },
-  emboss_pass: {
+  emboss_pass_ontime: {
     mood: 'approve',
-    text: '……ふん、1.00%以下で出荷合格だ。よくやったな新人。一服したら次の号機も任せてやるよ。'
+    text: '……ふん、不良1.00%以下でしかも定時内出荷か。たいしたもんだ新人、今日は胸張って定時で帰れ！'
+  },
+  emboss_pass_overtime: {
+    mood: 'approve',
+    text: '……よし、残業にはなったが出荷便には間に合ったな。不良も1.00%以下、合格だ。一服して帰るぞ。'
   },
   emboss_fail: {
     mood: 'angry',
-    text: '1.00%超えたな、差し戻しだ！不良内訳をよく見て該当工程へ戻れ。妥協した機械は客先に出せねぇんだよ。'
+    text: '1.00%超えたな、差し戻しだ！不良内訳を見て該当工程へ戻れ。妥協した機械は客先に出せねぇんだよ。'
   }
 });

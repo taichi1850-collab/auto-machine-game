@@ -1,10 +1,10 @@
-// Canvas / SVG 描画モジュール（OS絵文字ゼロ・リアル工業ブループリント調）
+// Canvas / SVG 描画モジュール（v0.2.0 プロ品質工業ブループリント・OS絵文字ゼロ）
 import { HEIGHT_TOLERANCE_MM, TORQUE_OPTIMAL_MAX, TORQUE_OPTIMAL_MIN } from './config.js';
 
 export function fitCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
   const width = Math.max(200, Math.round(rect.width || canvas.clientWidth || 320));
-  const height = Math.max(120, Math.round(rect.height || canvas.clientHeight || 200));
+  const height = Math.max(105, Math.round(rect.height || canvas.clientHeight || 160));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
     canvas.width = Math.round(width * dpr);
@@ -15,10 +15,10 @@ export function fitCanvas(canvas) {
   return { ctx, width, height };
 }
 
-function drawBlueprintGrid(ctx, width, height, step = 20) {
-  ctx.fillStyle = '#0c1520';
+function drawBlueprintGrid(ctx, width, height, step = 18) {
+  ctx.fillStyle = '#0a121c';
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.065)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= width; x += step) {
@@ -31,7 +31,7 @@ function drawBlueprintGrid(ctx, width, height, step = 20) {
   }
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
   ctx.beginPath();
   for (let x = 0; x <= width; x += step * 4) {
     ctx.moveTo(x + 0.5, 0);
@@ -49,6 +49,7 @@ function drawBlueprintGrid(ctx, width, height, step = 20) {
 // ============================================================
 const ICONS = {
   spray: '<path d="M9 7h5v3H9zM11 4h4v3h-4zM15 5l4-1M15 6l4 1M8 10h7l2 3v7H6v-7l2-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 15h5" stroke="currentColor" stroke-width="1.5"/>',
+  cloth: '<path d="M5 8c3-2 6 2 9 0s5-1 5 2v7c-3 2-6-2-9 0s-5 1-5-2V8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 12h7" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>',
   wrench: '<path d="M7 19V7l4-3h8v4h-7v11H7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   bolt: '<polygon points="12,3 18,6.5 18,11.5 12,15 6,11.5 6,6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 14v6h6v-6M9 17h6" fill="none" stroke="currentColor" stroke-width="1.6"/>',
   blocks: '<rect x="3" y="14" width="18" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="5" y="9" width="14" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="4" width="8" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.7"/>',
@@ -62,6 +63,9 @@ const ICONS = {
   arkansas: '<rect x="3" y="8" width="18" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 12h12M8 8v8" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>',
   router: '<path d="M3 16l4-4 3 3-4 4-3-3ZM9 10l5-5 4 4-5 5M16 7l4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
   grinder: '<circle cx="6.5" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="17.5" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="10.5" y="9" width="3" height="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 19h6M12 15v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  blueprint: '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7 9h10M7 13h6M7 17h10M15 12v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+  clock: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  help: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 1.6-2.5 2-2.5 3.5M12 17v.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   book: '<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4V5Zm16 0h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
   soundOn: '<path d="M4 9v6h4l5 4V5L8 9H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   soundOff: '<path d="M4 9v6h4l5 4V5L8 9H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
@@ -71,13 +75,14 @@ const ICONS = {
   lock: '<rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/>'
 };
 
-export function iconSvg(name, size = 18) {
+export function iconSvg(name, size = 16) {
   const body = ICONS[name] || ICONS.wrench;
   return `<svg class="svg-ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
 // ============================================================
-// ヒキチ先輩ポートレート（後ろ向き作業帽＋咥えタバコ＋強面・モノクロ工業調SVG）
+// ヒキチ先輩ポートレート v2（多層シェーディング硬派モノクロ工業イラスト調SVG）
+// 後ろ向き作業帽のツバと陰影・鋭い目つき＆眉・無精ひげ・咥えタバコと煙・作業服の襟
 // ============================================================
 export function renderHikichiSvg(mood = 'neutral') {
   const accent =
@@ -85,230 +90,510 @@ export function renderHikichiSvg(mood = 'neutral') {
     mood === 'glare' ? '#f59e0b' :
     mood === 'approve' ? '#22c55e' : '#38bdf8';
 
-  // 表情パーツをムード別に切替
-  const brows =
+  const eyeSlant =
     mood === 'angry'
-      ? '<path d="M27 37l10 4M55 37l-10 4" stroke="#e2e8f0" stroke-width="2.7" stroke-linecap="round"/>'
+      ? { lb: 'M24 41l15 5', rb: 'M62 41l-15 5', le: 'M26 46l12 2.4-2 2.4-9-1.2Z', re: 'M60 46l-12 2.4 2 2.4 9-1.2Z' }
       : mood === 'glare'
-        ? '<path d="M27 38l10 2.5M55 38l-10 2" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round"/>'
+        ? { lb: 'M24 42l15 3', rb: 'M62 42l-15 2.5', le: 'M26 46.5h12l-2 2.2h-9Z', re: 'M48 46.5h12l-1 2.2h-9Z' }
         : mood === 'approve' || mood === 'smirk'
-          ? '<path d="M28 38l9-1.5M54 38l-9-1.5" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>'
-          : '<path d="M28 38l9 1.5M54 38l-9 1.5" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>';
+          ? { lb: 'M25 42l13-1.5', rb: 'M61 42l-13-1.5', le: 'M27 46h11l-1.5 2.4h-8.5Z', re: 'M48 46h11l-1 2.4h-8.5Z' }
+          : { lb: 'M25 42l14 1.8', rb: 'M61 42l-14 1.8', le: 'M27 46.2h11l-1.5 2.3h-8.5Z', re: 'M48 46.2h11l-1 2.3h-8.5Z' };
 
   const mouth =
     mood === 'angry'
-      ? '<path d="M34 54q7-4 14 0" fill="none" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>'
+      ? '<path d="M35 63c4-3 12-3 16 0" fill="#0b1118" stroke="#0f172a" stroke-width="2.2"/><path d="M37 62.5h12" stroke="#cbd5e1" stroke-width="1.2"/>'
       : mood === 'approve' || mood === 'smirk'
-        ? '<path d="M34 53q8 3 14-2" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>'
-        : '<path d="M35 53h12" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>';
+        ? '<path d="M35 62c5 2.5 11 1 16-2.5" fill="none" stroke="#0f172a" stroke-width="2.3" stroke-linecap="round"/>'
+        : '<path d="M36 62c4 .5 9 0 14-1" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>';
 
-  const ember = mood === 'angry' ? '#ef4444' : '#fb923c';
+  const ember = mood === 'angry' ? '#ff4d4f' : '#fb923c';
 
   return `
-  <svg class="hikichi-svg" viewBox="0 0 84 84" width="60" height="60" role="img" aria-label="指導係 ヒキチ先輩（後ろ向き作業帽・喫煙）">
+  <svg class="hikichi-svg" viewBox="0 0 96 96" width="52" height="52" role="img" aria-label="指導係 ヒキチ先輩">
     <defs>
-      <linearGradient id="hkBg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#132030"/>
-        <stop offset="100%" stop-color="#091019"/>
+      <linearGradient id="hkBg2" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#172436"/>
+        <stop offset="100%" stop-color="#080e16"/>
+      </linearGradient>
+      <linearGradient id="hkCap" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#3b4d63"/>
+        <stop offset="55%" stop-color="#1f2d3e"/>
+        <stop offset="100%" stop-color="#101824"/>
+      </linearGradient>
+      <linearGradient id="hkFace" x1="0.15" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stop-color="#b8c4d1"/>
+        <stop offset="52%" stop-color="#8b99a8"/>
+        <stop offset="100%" stop-color="#536273"/>
+      </linearGradient>
+      <linearGradient id="hkJacket" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#2b3a4c"/>
+        <stop offset="100%" stop-color="#111a26"/>
       </linearGradient>
     </defs>
-    <rect x="1" y="1" width="82" height="82" rx="8" fill="url(#hkBg)" stroke="${accent}" stroke-width="1.6"/>
-    <!-- ブループリント背景罫線 -->
-    <path d="M1 21h82M1 42h82M1 63h82M21 1v82M42 1v82M63 1v82" stroke="rgba(56,189,248,0.12)" stroke-width="0.7"/>
-    <!-- 作業服の肩と襟 -->
-    <path d="M11 82l5-16 14-5h24l14 5 5 16Z" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>
-    <path d="M30 61l12 11 12-11" fill="none" stroke="#94a3b8" stroke-width="1.6"/>
-    <path d="M42 72v10" stroke="#475569" stroke-width="1.5"/>
-    <!-- 首 -->
-    <rect x="35" y="55" width="14" height="10" rx="3" fill="#94a3b8"/>
-    <!-- 後ろ向き作業帽のツバ（右側・後頭部方向へ大きく突き出す） -->
-    <path d="M55 24c10 0 18 2 22 6-5 3-13 3-22 2Z" fill="#334155" stroke="#cbd5e1" stroke-width="1.4" stroke-linejoin="round"/>
-    <!-- 作業帽クラウン（後ろ向きかぶり：額側にアジャスターの切り欠き＆ベルト） -->
-    <path d="M21 31c1-13 10-19 21-19s19 6 20 19H21Z" fill="#273649" stroke="#cbd5e1" stroke-width="1.5"/>
-    <!-- 額側の後ろ向き帽ストラップ開口部 -->
-    <path d="M33 27a9 5 0 0 1 16 0" fill="#0f172a" stroke="#94a3b8" stroke-width="1.2"/>
-    <rect x="36" y="25" width="10" height="3" rx="1" fill="#64748b"/>
-    <!-- 強面の輪郭・顎・頬骨 -->
-    <path d="M24 31h34v13c0 10-7 17-17 17s-17-7-17-17V31Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.4"/>
-    <!-- 頬の影と無精髭ライン -->
-    <path d="M25 46l5 9 11 4 11-4 5-9" fill="none" stroke="#64748b" stroke-width="1.2" opacity="0.65"/>
-    <path d="M29 50h3M50 50h3M34 57h14" stroke="#475569" stroke-width="1" stroke-dasharray="1.5 2"/>
-    <!-- 鋭い目・眉 -->
-    ${brows}
-    <path d="M29 42h7l-1 2.2h-5Z" fill="#0f172a"/>
-    <path d="M47 42h7l-1 2.2h-5Z" fill="#0f172a"/>
-    <circle cx="33" cy="43" r="1" fill="${accent}"/>
-    <circle cx="50" cy="43" r="1" fill="${accent}"/>
-    <!-- 鼻筋 -->
-    <path d="M41 41l-1 7 3 1" fill="none" stroke="#475569" stroke-width="1.4" stroke-linecap="round"/>
+    <rect x="1" y="1" width="94" height="94" rx="8" fill="url(#hkBg2)" stroke="${accent}" stroke-width="1.6"/>
+    <!-- 細密ブループリントグリッド -->
+    <path d="M1 24h94M1 48h94M1 72h94M24 1v94M48 1v94M72 1v94" stroke="rgba(56,189,248,0.09)" stroke-width="0.7"/>
+
+    <!-- 作業服の肩・立体的な立て襟・ファスナーライン -->
+    <path d="M8 95l7-20 17-7h24l17 7 7 20Z" fill="url(#hkJacket)" stroke="#64748b" stroke-width="1.3"/>
+    <path d="M27 68l9 14 8-7 8 7 9-14" fill="#182332" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M44 75v20" stroke="#475569" stroke-width="1.6"/>
+    <path d="M16 83h11v6H16z" fill="none" stroke="#64748b" stroke-width="1"/>
+    <path d="M63 82h10" stroke="${accent}" stroke-width="1.8" opacity="0.8"/>
+
+    <!-- 首と喉元の影 -->
+    <path d="M34 65h20v12l-10 6-10-6Z" fill="#64748b"/>
+    <path d="M35 66c4 5 14 5 18 0v6c-5 4-13 4-18 0Z" fill="#1e293b" opacity="0.7"/>
+
+    <!-- 後ろ向き作業帽のツバ（右後方へ力強く張り出す＋ステッチ陰影） -->
+    <path d="M62 24c12-1 22 2 27 8-7 5-17 6-27 4l-2-6Z" fill="#162130" stroke="#cbd5e1" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M65 28c8 0 15 2 20 5" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="2 1.5"/>
+
+    <!-- 後ろ向き作業帽クラウン（前額側にアジャスター開口とベルト） -->
+    <path d="M19 34c1-16 12-23 26-23 15 0 24 8 24 23H19Z" fill="url(#hkCap)" stroke="#cbd5e1" stroke-width="1.5"/>
+    <path d="M23 29c6-9 17-14 34-12" fill="none" stroke="rgba(226,232,240,0.22)" stroke-width="1.4"/>
+    <!-- 額側の後ろ向きアジャスター穴＆バックル -->
+    <path d="M33 32a11 7 0 0 1 20 0Z" fill="#0d1520" stroke="#94a3b8" stroke-width="1.2"/>
+    <rect x="36" y="29" width="14" height="3.2" rx="1" fill="#475569" stroke="#cbd5e1" stroke-width="0.8"/>
+
+    <!-- 耳・もみあげ -->
+    <path d="M21 43c-3 1-3 9 1 11" fill="#7c8a99" stroke="#1e293b" stroke-width="1.3"/>
+    <path d="M65 43c3 1 3 9-1 11" fill="#536273" stroke="#1e293b" stroke-width="1.3"/>
+
+    <!-- 彫りの深い顔輪郭＆頬骨シェーディング -->
+    <path d="M22 34h42v17c0 12-9 21-21 21s-21-9-21-21V34Z" fill="url(#hkFace)" stroke="#1e293b" stroke-width="1.5"/>
+    <!-- 帽子の落とし影＆右頬の硬派な斜線シェード -->
+    <path d="M22 34h42v7c-14-2-28-2-42 0Z" fill="#0f172a" opacity="0.45"/>
+    <path d="M51 42h13v11c0 8-5 15-14 18 3-8 4-17 1-29Z" fill="#1e293b" opacity="0.42"/>
+    <!-- 額からはみ出す鋭い前髪 -->
+    <path d="M23 34l5 5 3-4 6 4 4-4 7 4 4-4 8 3 4-4Z" fill="#111827"/>
+
+    <!-- 眉・鋭い眼窩＆瞳ハイライト -->
+    <path d="${eyeSlant.lb}" stroke="#0f172a" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="${eyeSlant.rb}" stroke="#0f172a" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="${eyeSlant.le}" fill="#0b1118"/>
+    <path d="${eyeSlant.re}" fill="#0b1118"/>
+    <circle cx="33.5" cy="47.4" r="1.2" fill="${accent}"/>
+    <circle cx="53.5" cy="47.4" r="1.2" fill="${accent}"/>
+
+    <!-- 鼻筋・ほうれい線・無精ひげハッチング -->
+    <path d="M43 44l-2 10 4 1.5" fill="none" stroke="#1e293b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M31 53l-2 6M55 53l2 6" stroke="#334155" stroke-width="1" opacity="0.7"/>
+    <path d="M28 60l2 3M32 64l1 3M37 67l1 2.5M43 68v2.5M49 67l-1 2.5M54 64l-1 3M57 60l-2 3" stroke="#1e293b" stroke-width="1.15" stroke-linecap="round" opacity="0.75"/>
+
     <!-- 口 -->
     ${mouth}
-    <!-- 咥えタバコ＆煙 -->
-    <g class="hikichi-smoke">
-      <path d="M46 54l16 3.5" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/>
-      <path d="M46 54l4.5 1" stroke="#d97706" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="62.5" cy="57.7" r="1.7" fill="${ember}"/>
-      <path d="M64 55c4-4 1-8 5-12 3-3 1-7 4-10" fill="none" stroke="rgba(226,232,240,0.52)" stroke-width="1.4" stroke-linecap="round"/>
-      <path d="M67 54c3-3 5-5 4-9" fill="none" stroke="rgba(148,163,184,0.38)" stroke-width="1.1" stroke-linecap="round"/>
+
+    <!-- 咥えタバコ＋火種＋多層立ち上り煙 -->
+    <g>
+      <path d="M49 62.5l22 5" stroke="#f8fafc" stroke-width="2.9" stroke-linecap="round"/>
+      <path d="M49 62.5l6.5 1.5" stroke="#c27828" stroke-width="2.9" stroke-linecap="round"/>
+      <circle cx="71.6" cy="67.7" r="2.1" fill="${ember}"/>
+      <circle cx="71.6" cy="67.7" r="4.2" fill="${ember}" opacity="0.26"/>
+      <path d="M74 64c5-5 1-10 6-15 4-4 1-9 5-13" fill="none" stroke="rgba(226,232,240,0.58)" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M78 63c3-4 6-7 4-12-1-3 2-6 5-9" fill="none" stroke="rgba(148,163,184,0.38)" stroke-width="1.2" stroke-linecap="round"/>
     </g>
-    <!-- コーナー基準マーク -->
-    <path d="M5 10V5h5M79 10V5h-5M5 74v5h5M79 74v5h-5" fill="none" stroke="${accent}" stroke-width="1.2" opacity="0.8"/>
+
+    <!-- 計器風コーナーマーク -->
+    <path d="M5 11V5h6M91 11V5h-6M5 85v6h6M91 85v6h-6" fill="none" stroke="${accent}" stroke-width="1.3" opacity="0.85"/>
   </svg>`;
 }
 
 // ============================================================
-// 工程1：脱脂キャンバス（防錆油の虹色/琥珀膜をアイソゾールで拭き取る）
+// 設計図（組図）オーバーレイSVG（工程2：POS-1〜POS-N の配置図）
 // ============================================================
-export function drawDegreaseCanvas(canvas, part, pointerTrail = []) {
+export function renderBlueprintSvg(machine) {
+  const units = machine.assemblyUnits;
+  const w = 520;
+  const h = 210;
+  const boxW = Math.min(64, (w - 44) / units.length - 6);
+  const boxH = 66;
+  const cy = 96;
+
+  const unitBlocks = units.map((u, idx) => {
+    const cx = 24 + ((w - 48) * (units.length === 1 ? 0.5 : idx / (units.length - 1)));
+    const x = cx - boxW / 2;
+    const y = cy - boxH / 2;
+    const arrow = idx < units.length - 1
+      ? `<path d="M${x + boxW + 2} ${cy}h${Math.max(4, ((w - 48) / (units.length - 1)) - boxW - 4)}" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="3 2"/>`
+      : '';
+    return `
+      ${arrow}
+      <g>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH}" rx="4" fill="#102033" stroke="#38bdf8" stroke-width="1.4"/>
+        <text x="${cx.toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="middle" fill="#38bdf8" font-size="9" font-family="ui-monospace,monospace" font-weight="700">${u.posLabel}</text>
+        <text x="${cx.toFixed(1)}" y="${(y + 34).toFixed(1)}" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700">${u.shortName}</text>
+        <text x="${cx.toFixed(1)}" y="${(y + 52).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="ui-monospace,monospace">${u.boltSpec.split(' ')[0]}</text>
+      </g>
+    `;
+  }).join('');
+
+  return `
+  <svg class="blueprint-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${machine.name} 組立設計図">
+    <rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="6" fill="#09131f" stroke="#29415a" stroke-width="1.5"/>
+    <path d="M1 35h${w - 2}M1 165h${w - 2}" stroke="rgba(56,189,248,0.16)" stroke-width="1"/>
+    <text x="12" y="22" fill="#38bdf8" font-size="11" font-family="ui-monospace,monospace" font-weight="700">DWG NO: ${machine.code}-ASM / ${machine.name} 組立順（左からPOS-1→POS-${units.length}）</text>
+    <!-- 定盤ベース枠 -->
+    <rect x="12" y="48" width="${w - 24}" height="104" rx="5" fill="none" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 3"/>
+    ${unitBlocks}
+    <text x="12" y="185" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">TORQUE SPEC: PB HEX WRENCH 68-86% (OPTIMAL)  |  FLOW: LEFT -> RIGHT</text>
+    <text x="12" y="200" fill="#cbd5e1" font-size="9.5">取付順序：POS-1 から順に選択して配置し、長押し締付で適正トルク帯に固定すること。</text>
+  </svg>`;
+}
+
+// ============================================================
+// 工程1：脱脂キャンバス（SKD11焼入れ鋼ヘアライン＋C面取り＋ザグリ穴＋油膜＋ミスト＋ウエス）
+// ============================================================
+export function drawDegreaseCanvas(canvas, part, selectedTool, pointerPos = null, trail = []) {
   const { ctx, width, height } = fitCanvas(canvas);
   drawBlueprintGrid(ctx, width, height, 18);
 
-  const padX = Math.max(18, width * 0.08);
-  const padY = Math.max(22, height * 0.14);
+  const padX = Math.max(16, width * 0.07);
+  const padY = Math.max(20, height * 0.13);
   const pw = width - padX * 2;
   const ph = height - padY * 2;
+  const chamfer = 11;
 
-  // 金属パーツ本体（SKD11 / S50C 研磨鋼表現）
-  const metalGrad = ctx.createLinearGradient(padX, padY, padX + pw, padY + ph);
-  const shine = part.cleanliness / 100;
-  metalGrad.addColorStop(0, shine > 0.8 ? '#8fa5ba' : '#4b5b6c');
-  metalGrad.addColorStop(0.45, shine > 0.8 ? '#c7d5e2' : '#6c7e91');
-  metalGrad.addColorStop(1, shine > 0.8 ? '#6e8398' : '#3a4857');
-  ctx.fillStyle = metalGrad;
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(padX, padY, pw, ph, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  // 機械加工のボルト穴・ガイド溝ディテール
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(padX + 12, padY + 12, pw - 24, ph - 24);
-  const holes = [
-    [padX + 24, padY + 24],
-    [padX + pw - 24, padY + 24],
-    [padX + 24, padY + ph - 24],
-    [padX + pw - 24, padY + ph - 24]
-  ];
-  for (const [hx, hy] of holes) {
-    ctx.fillStyle = '#0f172a';
+  // 金属パーツ外周（45度 C面取り八角形ポリゴン）
+  const metalPath = () => {
     ctx.beginPath();
-    ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.moveTo(padX + chamfer, padY);
+    ctx.lineTo(padX + pw - chamfer, padY);
+    ctx.lineTo(padX + pw, padY + chamfer);
+    ctx.lineTo(padX + pw, padY + ph - chamfer);
+    ctx.lineTo(padX + pw - chamfer, padY + ph);
+    ctx.lineTo(padX + chamfer, padY + ph);
+    ctx.lineTo(padX, padY + ph - chamfer);
+    ctx.lineTo(padX, padY + chamfer);
+    ctx.closePath();
+  };
+
+  // ドロップシャドウ
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  const cleanRatio = part.cleanliness / 100;
+  const steelGrad = ctx.createLinearGradient(padX, padY, padX + pw, padY + ph);
+  steelGrad.addColorStop(0, cleanRatio > 0.7 ? '#8ca0b5' : '#556575');
+  steelGrad.addColorStop(0.35, cleanRatio > 0.7 ? '#cfdbe6' : '#778899');
+  steelGrad.addColorStop(0.65, cleanRatio > 0.7 ? '#99aec2' : '#5b6c7d');
+  steelGrad.addColorStop(1, cleanRatio > 0.7 ? '#6d8196' : '#404e5d');
+  ctx.fillStyle = steelGrad;
+  metalPath();
+  ctx.fill();
+  ctx.restore();
+
+  // C面取りエッジハイライト
+  ctx.save();
+  metalPath();
+  ctx.clip();
+
+  // 水平ヘアライン（平面研削目）
+  for (let y = padY + 2; y < padY + ph; y += 2.5) {
+    ctx.strokeStyle = y % 5 < 2.5 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.12)';
     ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, y);
+    ctx.lineTo(padX + pw, y);
     ctx.stroke();
   }
 
-  // 防錆油フィルム（cleanliness に応じて消える）
-  const oilAlpha = Math.max(0, 1 - part.cleanliness / 100);
-  if (oilAlpha > 0.01) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(padX + 2, padY + 2, pw - 4, ph - 4, 6);
-    ctx.clip();
+  // 中央精密ガイド溝（段付き加工）
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+  ctx.fillRect(padX + 18, padY + ph * 0.42, pw - 36, ph * 0.16);
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(padX + 18, padY + ph * 0.42, pw - 36, ph * 0.16);
 
-    ctx.fillStyle = `rgba(180, 118, 22, ${0.42 * oilAlpha})`;
+  // ザグリ穴（4隅の立体ボルト穴）
+  const holes = [
+    [padX + 24, padY + 22],
+    [padX + pw - 24, padY + 22],
+    [padX + 24, padY + ph - 22],
+    [padX + pw - 24, padY + ph - 22]
+  ];
+  for (const [hx, hy] of holes) {
+    // ザグリ外周（立体陰影）
+    const cg = ctx.createRadialGradient(hx - 2, hy - 2, 2, hx, hy, 10);
+    cg.addColorStop(0, '#334155');
+    cg.addColorStop(0.75, '#64748b');
+    cg.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    // 貫通下穴
+    ctx.fillStyle = '#090f17';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226,232,240,0.45)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+
+  // ヌメっとした防錆油膜（cleanliness で減衰、sprayed で青白く浮き上がる）
+  const oilAlpha = Math.max(0, 1 - cleanRatio);
+  if (oilAlpha > 0.01) {
+    const floated = part.sprayed / 100;
+    const oilGrad = ctx.createLinearGradient(padX, padY, padX + pw, padY + ph);
+    oilGrad.addColorStop(0, `rgba(146, 88, 18, ${0.42 * oilAlpha})`);
+    oilGrad.addColorStop(0.35, `rgba(194, 130, 32, ${0.35 * oilAlpha})`);
+    oilGrad.addColorStop(0.65, `rgba(120, 74, 24, ${0.46 * oilAlpha})`);
+    oilGrad.addColorStop(1, `rgba(82, 54, 18, ${0.38 * oilAlpha})`);
+    ctx.fillStyle = oilGrad;
     ctx.fillRect(padX, padY, pw, ph);
 
-    // 油溜まりスポット
-    const blobs = [
-      [0.28, 0.35, 0.24], [0.55, 0.52, 0.28], [0.74, 0.34, 0.21],
-      [0.38, 0.72, 0.22], [0.68, 0.70, 0.20]
-    ];
-    for (const [bx, by, br] of blobs) {
-      const gx = padX + pw * bx;
-      const gy = padY + ph * by;
-      const gr = Math.min(pw, ph) * br;
-      const og = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
-      og.addColorStop(0, `rgba(217, 119, 6, ${0.72 * oilAlpha})`);
-      og.addColorStop(0.55, `rgba(120, 82, 18, ${0.48 * oilAlpha})`);
-      og.addColorStop(1, 'rgba(120, 82, 18, 0)');
-      ctx.fillStyle = og;
+    // 虹色・艶めく油膜ハイライト筋
+    ctx.strokeStyle = floated > 0.5
+      ? `rgba(125, 211, 252, ${0.38 * oilAlpha})`
+      : `rgba(251, 191, 36, ${0.30 * oilAlpha})`;
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.moveTo(padX + pw * (0.14 + i * 0.28), padY + 8);
+      ctx.quadraticCurveTo(padX + pw * (0.28 + i * 0.25), padY + ph * 0.52, padX + pw * (0.18 + i * 0.28), padY + ph - 8);
+      ctx.stroke();
+    }
+  }
+
+  // アイソゾール噴射ミスト滴（sprayed > 0 かつ拭き終わる前）
+  if (part.sprayed > 5 && oilAlpha > 0.05) {
+    const dropCount = Math.round((part.sprayed / 100) * 26);
+    for (let i = 0; i < dropCount; i++) {
+      const dx = padX + 14 + ((i * 53 + 17) % Math.max(20, pw - 28));
+      const dy = padY + 12 + ((i * 37 + 11) % Math.max(20, ph - 24));
+      ctx.fillStyle = `rgba(186, 230, 253, ${0.55 * oilAlpha})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.8 + (i % 3) * 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
   }
 
-  // 完了時のクリーン光沢ハイライト
-  if (part.cleanliness >= 98) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(padX + 2, padY + 2, pw - 4, ph - 4, 6);
-    ctx.clip();
-    const sheen = ctx.createLinearGradient(padX, padY, padX + pw, padY + ph);
-    sheen.addColorStop(0.2, 'rgba(56, 189, 248, 0)');
-    sheen.addColorStop(0.48, 'rgba(224, 242, 254, 0.35)');
-    sheen.addColorStop(0.55, 'rgba(34, 197, 94, 0.22)');
-    sheen.addColorStop(0.8, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(padX, padY, pw, ph);
-    ctx.restore();
-  }
-
-  // アイソゾール拭き取り軌跡
-  if (pointerTrail.length > 1) {
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 14;
+  // 拭き取り軌跡
+  if (trail.length > 1) {
+    ctx.strokeStyle = selectedTool === 'isosol'
+      ? 'rgba(56, 189, 248, 0.35)'
+      : 'rgba(241, 245, 249, 0.45)';
+    ctx.lineWidth = selectedTool === 'isosol' ? 18 : 14;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    pointerTrail.forEach((pt, i) => {
-      const px = pt.x * width;
-      const py = pt.y * height;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    trail.forEach((pt, idx) => {
+      const tx = pt.x * width;
+      const ty = pt.y * height;
+      if (idx === 0) ctx.moveTo(tx, ty);
+      else ctx.lineTo(tx, ty);
     });
     ctx.stroke();
   }
 
-  // 寸法注記
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(`PART: ${part.name} [${part.material}]`, padX, padY - 7);
-  ctx.fillStyle = part.cleanliness >= 98 ? '#22c55e' : '#f59e0b';
-  const statusTxt = part.cleanliness >= 98 ? 'DEGREASED 100%' : `OIL RESIDUE ${(100 - part.cleanliness).toFixed(0)}%`;
-  ctx.fillText(statusTxt, padX, height - 7);
+  // 脱脂完了時の清浄金属シマー
+  if (part.cleanliness >= 98) {
+    const sheen = ctx.createLinearGradient(padX, padY, padX + pw, padY + ph);
+    sheen.addColorStop(0.25, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(224,242,254,0.38)');
+    sheen.addColorStop(0.58, 'rgba(34,197,94,0.18)');
+    sheen.addColorStop(0.8, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(padX, padY, pw, ph);
+  }
+  ctx.restore();
+
+  // C面取り輪郭線
+  ctx.strokeStyle = part.cleanliness >= 98 ? '#22c55e' : '#94a3b8';
+  ctx.lineWidth = 1.8;
+  metalPath();
+  ctx.stroke();
+
+  // 指／マウスに追従する工具（スプレー霧 or 折り畳みウエス）
+  if (pointerPos) {
+    const px = pointerPos.x * width;
+    const py = pointerPos.y * height;
+    ctx.save();
+    if (selectedTool === 'isosol') {
+      const mist = ctx.createRadialGradient(px, py, 3, px, py, 34);
+      mist.addColorStop(0, 'rgba(186, 230, 253, 0.65)');
+      mist.addColorStop(0.6, 'rgba(56, 189, 248, 0.25)');
+      mist.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = mist;
+      ctx.beginPath();
+      ctx.arc(px, py, 34, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // クリーンルーム用ウエス布（折りたたみ立体表現）
+      ctx.translate(px, py);
+      ctx.rotate(-0.18);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-22, -13, 44, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(100,116,139,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(-16, -4);
+      ctx.lineTo(16, -4);
+      ctx.moveTo(-14, 5);
+      ctx.lineTo(14, 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 上下計器テキスト
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`${part.name} [${part.material}]`, padX, padY - 6);
+  ctx.fillStyle = part.cleanliness >= 98 ? '#22c55e' : part.sprayed >= 60 ? '#38bdf8' : '#f59e0b';
+  const status = part.cleanliness >= 98
+    ? 'CLEAN 100% (OK)'
+    : `MIST ${Math.round(part.sprayed)}%  |  WIPE ${Math.round(part.cleanliness)}%`;
+  ctx.fillText(status, padX, height - 6);
 }
 
 // ============================================================
-// 工程2：自動機組み立てキャンバス（定盤図面＋ユニット＋トルクゲージ）
+// 工程2：業界標準7ユニット精密機械図面＋PB六角レンチ回転締付キャンバス
 // ============================================================
-export function drawAssemblyCanvas(canvas, assembly, torqueBarValue = 0, torqueRunning = false) {
+function drawUnitSilhouette(ctx, id, cx, cy, w, h, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.lineWidth = 1.4;
+  const hw = w * 0.42;
+  const hh = h * 0.34;
+
+  if (id === 'frame') {
+    // 剛性架台フレーム（天板＋左右脚＋アジャスタ）
+    ctx.strokeRect(cx - hw, cy - hh * 0.7, hw * 2, hh * 0.45);
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.75, cy - hh * 0.25);
+    ctx.lineTo(cx - hw * 0.75, cy + hh * 0.9);
+    ctx.moveTo(cx + hw * 0.75, cy - hh * 0.25);
+    ctx.lineTo(cx + hw * 0.75, cy + hh * 0.9);
+    ctx.moveTo(cx - hw * 0.75, cy + hh * 0.35);
+    ctx.lineTo(cx + hw * 0.75, cy + hh * 0.35);
+    ctx.stroke();
+  } else if (id === 'feeder') {
+    // パーツフィーダー：螺旋トラック付き丸振動ボウル＋直進出口
+    const r = Math.min(hw, hh) * 0.95;
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 螺旋トラック
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy, r * 0.62, 0.3, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy, r * 0.28, 0.8, Math.PI * 2);
+    ctx.stroke();
+    // 出口シュート
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.5, cy - r * 0.5);
+    ctx.lineTo(cx + hw + 2, cy - r * 0.5);
+    ctx.stroke();
+  } else if (id === 'reel') {
+    // リール：フープ金属巻リール（スポーク＋金端子帯）
+    const r = Math.min(hw, hh) * 0.95;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 2);
+      ctx.lineTo(cx + Math.cos(a) * r, cy - 2 + Math.sin(a) * r);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.3, cy + r * 0.75);
+    ctx.lineTo(cx + hw + 2, cy + r * 0.75);
+    ctx.stroke();
+  } else if (id === 'stitch') {
+    // ステッチ：垂直プレスヘッド＋圧入パンチ
+    ctx.strokeRect(cx - hw * 0.7, cy - hh, hw * 1.4, hh * 0.85);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - hh * 0.15);
+    ctx.lineTo(cx, cy + hh * 0.75);
+    ctx.moveTo(cx - hw * 0.5, cy + hh * 0.85);
+    ctx.lineTo(cx + hw * 0.5, cy + hh * 0.85);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - 3, cy + hh * 0.2, 6, hh * 0.45);
+  } else if (id === 'insert') {
+    // インサート：エアシリンダー＋挿入グリッパー爪
+    ctx.strokeRect(cx - hw * 0.55, cy - hh * 0.95, hw * 1.1, hh * 0.8);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - hh * 0.15);
+    ctx.lineTo(cx, cy + hh * 0.45);
+    ctx.moveTo(cx - 6, cy + hh * 0.45);
+    ctx.lineTo(cx - 6, cy + hh * 0.9);
+    ctx.moveTo(cx + 6, cy + hh * 0.45);
+    ctx.lineTo(cx + 6, cy + hh * 0.9);
+    ctx.stroke();
+  } else if (id === 'gap') {
+    // ギャップ：カメラ本体＋リング照明＋検査光
+    ctx.strokeRect(cx - hw * 0.45, cy - hh * 0.95, hw * 0.9, hh * 0.65);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - hh * 0.1, hw * 0.65, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.5, cy + 2);
+    ctx.lineTo(cx - hw * 0.2, cy + hh * 0.9);
+    ctx.moveTo(cx + hw * 0.5, cy + 2);
+    ctx.lineTo(cx + hw * 0.2, cy + hh * 0.9);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    // エンボス：ポケット付きテープ＋巻取リール
+    const r = Math.min(hw, hh) * 0.72;
+    ctx.strokeRect(cx - hw, cy + 2, hw * 1.15, hh * 0.65);
+    ctx.beginPath();
+    ctx.arc(cx + hw * 0.48, cy - 1, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawAssemblyCanvas(canvas, assembly, expectedUnit, guided, torqueValue, torqueRunning, wrenchAngle) {
   const { ctx, width, height } = fitCanvas(canvas);
   drawBlueprintGrid(ctx, width, height, 18);
 
-  // 定盤ベースプレート
-  const bx = 14;
-  const by = 22;
-  const bw = width - 28;
-  const bh = height - 72;
-  ctx.fillStyle = 'rgba(17, 27, 39, 0.9)';
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 1.6;
+  const bx = 10;
+  const by = 18;
+  const bw = width - 20;
+  const bh = height - 62;
+
+  // 定盤ベース
+  ctx.fillStyle = 'rgba(14, 24, 36, 0.92)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.roundRect(bx, by, bw, bh, 6);
   ctx.fill();
   ctx.stroke();
 
-  // 搬送ライン中心線（破線）
   const lineY = by + bh * 0.52;
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.setLineDash([5, 4]);
   ctx.beginPath();
-  ctx.moveTo(bx + 10, lineY);
-  ctx.lineTo(bx + bw - 10, lineY);
+  ctx.moveTo(bx + 8, lineY);
+  ctx.lineTo(bx + bw - 8, lineY);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // 各ユニットスロット描画
   const units = assembly.units;
-  const slotW = Math.min(82, (bw - 24) / units.length - 8);
-  const slotH = Math.min(72, bh * 0.62);
+  const slotW = Math.min(68, (bw - 14) / units.length - 4);
+  const slotH = Math.min(66, bh * 0.72);
 
   units.forEach(u => {
     const cx = bx + bw * u.slotX;
@@ -316,372 +601,505 @@ export function drawAssemblyCanvas(canvas, assembly, torqueBarValue = 0, torqueR
     const sx = cx - slotW / 2;
     const sy = cy - slotH / 2;
     const isActive = assembly.activeUnitId === u.id;
+    const isGuidedNext = guided && expectedUnit?.id === u.id;
 
     ctx.save();
     if (u.placed) {
       ctx.fillStyle = u.bolted
-        ? (u.torqueStatus === 'optimal' ? '#133227' : '#3a2216')
-        : '#183047';
+        ? (u.torqueStatus === 'optimal' ? 'rgba(20, 62, 44, 0.85)' : 'rgba(72, 39, 20, 0.85)')
+        : 'rgba(22, 49, 76, 0.9)';
       ctx.strokeStyle = u.bolted
         ? (u.torqueStatus === 'optimal' ? '#22c55e' : '#f59e0b')
         : (isActive ? '#38bdf8' : '#64748b');
-      ctx.lineWidth = isActive ? 2.2 : 1.5;
+      ctx.lineWidth = isActive ? 2 : 1.3;
       ctx.beginPath();
-      ctx.roundRect(sx, sy, slotW, slotH, 5);
+      ctx.roundRect(sx, sy, slotW, slotH, 4);
       ctx.fill();
       ctx.stroke();
-
-      // ユニット内部機械ディテール
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx + 6, sy + 8, slotW - 12, slotH - 22);
-
-      // 六角ボルト頭描画
-      const boltX = cx;
-      const boltY = sy + slotH - 8;
-      ctx.fillStyle = u.bolted ? '#e2e8f0' : '#475569';
-      ctx.beginPath();
-      ctx.arc(boltX, boltY, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+      drawUnitSilhouette(ctx, u.id, cx, cy + 1, slotW, slotH, u.bolted && u.torqueStatus === 'optimal' ? '#86efac' : '#e2e8f0');
     } else {
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = isActive ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = isActive ? 2 : 1.2;
-      ctx.strokeRect(sx, sy, slotW, slotH);
-      ctx.setLineDash([]);
+      ctx.fillStyle = isGuidedNext ? 'rgba(56, 189, 248, 0.12)' : 'rgba(10, 18, 28, 0.65)';
+      ctx.strokeStyle = isGuidedNext ? '#38bdf8' : 'rgba(100, 116, 139, 0.45)';
+      ctx.lineWidth = isGuidedNext ? 1.8 : 1.1;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, slotW, slotH, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isGuidedNext ? '#7dd3fc' : '#64748b';
+      ctx.font = '700 9px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(u.posLabel, cx, cy + 3);
     }
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    // POSラベル（上部）
     ctx.textAlign = 'center';
-    ctx.fillText(u.label, cx, sy + 18);
-    ctx.font = '600 10px system-ui, sans-serif';
-    ctx.fillStyle = u.placed ? '#f1f5f9' : '#94a3b8';
-    ctx.fillText(u.name, cx, sy + 34);
+    ctx.font = '700 8.5px ui-monospace, monospace';
+    ctx.fillStyle = u.placed ? '#93c5fd' : '#64748b';
+    ctx.fillText(u.posLabel, cx, sy - 3);
 
-    if (u.bolted) {
-      ctx.font = '700 9px ui-monospace, monospace';
-      ctx.fillStyle = u.torqueStatus === 'optimal' ? '#22c55e' : '#f59e0b';
-      const tag = u.torqueStatus === 'optimal' ? 'TORQUE OK' : u.torqueStatus === 'under' ? 'LOW' : 'OVER';
-      ctx.fillText(tag, cx, sy + slotH - 16);
+    // 締結ステータス（下部）
+    if (u.placed) {
+      ctx.font = '700 8px ui-monospace, monospace';
+      ctx.fillStyle = u.bolted ? (u.torqueStatus === 'optimal' ? '#22c55e' : '#f59e0b') : '#38bdf8';
+      ctx.fillText(
+        u.bolted ? (u.torqueStatus === 'optimal' ? 'OK' : u.torqueStatus === 'under' ? 'LOW' : 'OVER') : 'BOLT',
+        cx,
+        sy + slotH + 9
+      );
     }
     ctx.restore();
   });
 
-  // 下部：PB六角レンチ トルク締結メーター
-  const barX = 18;
-  const barY = height - 34;
-  const barW = width - 36;
-  const barH = 18;
+  // PB六角レンチ回転＆ボルト沈み込みインセット（配置済みアクティブユニット選択時）
+  const activeUnit = units.find(u => u.id === assembly.activeUnitId && u.placed);
+  if (activeUnit) {
+    const wx = width - 42;
+    const wy = by + 26;
+    const sink = Math.min(1, torqueValue / 100) * 5;
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 16, 25, 0.88)';
+    ctx.strokeStyle = torqueRunning ? '#38bdf8' : '#334155';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(wx, wy, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
-  ctx.fillStyle = '#0f172a';
+    // 六角ボルト頭（締めるほど中心へ沈み込む表現）
+    ctx.translate(wx, wy + sink * 0.35);
+    ctx.rotate(wrenchAngle);
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const r = 9 - sink * 0.25;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // PB六角レンチ（スイス製クロームL型バー）
+    ctx.strokeStyle = torqueRunning ? '#38bdf8' : '#cbd5e1';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(15, -7);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 下部トルクバー
+  const barX = 14;
+  const barY = height - 26;
+  const barW = width - 28;
+  const barH = 15;
+  ctx.fillStyle = '#091019';
   ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.roundRect(barX, barY, barW, barH, 4);
   ctx.fill();
   ctx.stroke();
 
-  // 適正緑ゾーン（68〜86%）
   const optX = barX + barW * (TORQUE_OPTIMAL_MIN / 100);
   const optW = barW * ((TORQUE_OPTIMAL_MAX - TORQUE_OPTIMAL_MIN) / 100);
-  ctx.fillStyle = 'rgba(34, 197, 94, 0.32)';
+  ctx.fillStyle = 'rgba(34, 197, 94, 0.34)';
   ctx.fillRect(optX, barY + 1, optW, barH - 2);
   ctx.strokeStyle = '#22c55e';
   ctx.strokeRect(optX, barY + 1, optW, barH - 2);
 
-  // 締めすぎ赤ゾーン（86〜100%）
   const overX = barX + barW * (TORQUE_OPTIMAL_MAX / 100);
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.26)';
   ctx.fillRect(overX, barY + 1, barW - (overX - barX) - 1, barH - 2);
 
-  // トルク現在値針
-  const curX = barX + barW * (Math.min(100, Math.max(0, torqueBarValue)) / 100);
-  ctx.fillStyle = torqueRunning ? '#38bdf8' : '#e2e8f0';
-  ctx.fillRect(curX - 2, barY - 3, 4, barH + 6);
+  const curX = barX + barW * (Math.min(100, Math.max(0, torqueValue)) / 100);
+  ctx.fillStyle = torqueRunning ? '#38bdf8' : '#f1f5f9';
+  ctx.fillRect(curX - 2, barY - 2, 4, barH + 4);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 10px ui-monospace, monospace';
-  ctx.fillText('PB HEX WRENCH TORQUE [OPTIMAL 68-86%]', barX, barY - 5);
+  ctx.font = '600 9.5px ui-monospace, monospace';
+  ctx.fillText(`PB HEX TORQUE [OK: 68-86%]  ${Math.round(torqueValue)}%`, barX, barY - 4);
 }
 
 // ============================================================
-// 工程3：ピック（てこ式ダイヤルゲージ＋ブロックゲージ＋シック）キャンバス
+// 工程3：ブロックゲージ＋ピック（滑らか慣性針）＋シック（リーフ差込アニメ）
 // ============================================================
-export function drawPickGaugeCanvas(canvas, heightGap, errorMm, withinTolerance) {
+export function drawPickGaugeCanvas(canvas, heightGap, displayErrorMm, withinTolerance, gapAnim = 0) {
   const { ctx, width, height } = fitCanvas(canvas);
   drawBlueprintGrid(ctx, width, height, 18);
 
-  const splitX = width * 0.44;
+  const splitX = width * 0.45;
+  const activeTab = heightGap.activeTab || 'block';
 
-  // 左側：ブロックゲージ積層＋ハイトゲージ柱＋ピック測定子
-  const baseY = height - 18;
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(14, baseY, splitX - 22, 8);
+  if (activeTab === 'gap') {
+    // 左側：レール隙間断面＆シック（金属リーフ差込アニメーション）
+    const railX = 16;
+    const railW = splitX - 28;
+    const topY = height * 0.24;
+    const gapPx = 18;
+    const botY = topY + 26 + gapPx;
 
-  // 選択中ブロックゲージを積む
-  const blocks = heightGap.selectedBlocks || [];
-  let curY = baseY;
-  const maxStackH = height - 66;
-  const sumMm = blocks.reduce((a, b) => a + b, 0);
-  const scale = maxStackH / Math.max(28, heightGap.targetHeightMm + 4);
-  blocks.forEach((mm, idx) => {
-    const bh = Math.max(8, mm * scale);
-    curY -= bh;
-    ctx.fillStyle = idx % 2 === 0 ? '#64748b' : '#94a3b8';
+    // 上部ガイドレール
+    ctx.fillStyle = '#475569';
     ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
-    ctx.fillRect(24, curY, 44, bh);
-    ctx.strokeRect(24, curY, 44, bh);
-    if (bh >= 12) {
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '700 9px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${mm.toFixed(2)}`, 46, curY + bh * 0.72);
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(railX, topY, railW, 26);
+    ctx.strokeRect(railX, topY, railW, 26);
+
+    // 下部基準ベース
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(railX, botY, railW, 24);
+    ctx.strokeRect(railX, botY, railW, 24);
+
+    // 隙間寸法線
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`RAIL GAP TARGET: ${heightGap.targetGapMm.toFixed(2)}mm`, railX, topY - 6);
+
+    // 金属リーフ（シック）の差込アニメ
+    if (heightGap.testedGapMm !== null) {
+      const status = heightGap.gapStatus;
+      const leafH = status === 'tight' ? gapPx + 5 : status === 'just' ? gapPx - 2 : Math.max(4, gapPx * 0.45);
+      const slide = Math.min(1, gapAnim);
+      const maxInsert = status === 'tight' ? railW * 0.28 : railW * 0.88;
+      const leafX = railX - 16 + maxInsert * slide;
+      const leafY = topY + 26 + (gapPx - leafH) / 2;
+
+      const leafGrad = ctx.createLinearGradient(leafX, leafY, leafX + 46, leafY + leafH);
+      leafGrad.addColorStop(0, '#94a3b8');
+      leafGrad.addColorStop(0.5, '#f8fafc');
+      leafGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = leafGrad;
+      ctx.strokeStyle = status === 'just' ? '#22c55e' : status === 'tight' ? '#ef4444' : '#f59e0b';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(leafX, leafY, 52, leafH);
+      ctx.strokeRect(leafX, leafY, 52, leafH);
+
+      ctx.fillStyle = status === 'just' ? '#22c55e' : status === 'tight' ? '#ef4444' : '#f59e0b';
+      ctx.font = '700 9.5px ui-monospace, monospace';
+      const msg = status === 'just' ? 'JUST FIT (シブい引き抜き感 OK)' : status === 'tight' ? 'BLOCKED (引っ掛かり NG)' : 'LOOSE (スカスカ)';
+      ctx.fillText(msg, railX, botY + 38);
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 9.5px system-ui, sans-serif';
+      ctx.fillText('下のシック番手を選んで差込テスト', railX, botY + 38);
     }
-  });
+  } else {
+    // 左側：定盤＋リンギング積層ブロックゲージ＋ハイトゲージ＆ピック測定子
+    const baseY = height - 14;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(12, baseY, splitX - 20, 7);
 
-  // 目標高さ基準線
-  const targetY = baseY - heightGap.targetHeightMm * scale;
-  ctx.strokeStyle = heightGap.blockVerified ? '#22c55e' : '#38bdf8';
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath();
-  ctx.moveTo(16, targetY);
-  ctx.lineTo(splitX - 8, targetY);
-  ctx.stroke();
-  ctx.setLineDash([]);
+    const blocks = heightGap.selectedBlocks || [];
+    let curY = baseY;
+    const maxStackH = height - 52;
+    const sumMm = blocks.reduce((a, b) => a + b, 0);
+    const scale = maxStackH / Math.max(28, heightGap.targetHeightMm + 4);
+    blocks.forEach((mm, idx) => {
+      const bh = Math.max(7, mm * scale);
+      curY -= bh;
+      const bg = ctx.createLinearGradient(22, curY, 66, curY);
+      bg.addColorStop(0, idx % 2 === 0 ? '#64748b' : '#7c8fa3');
+      bg.addColorStop(0.5, '#dce6f0');
+      bg.addColorStop(1, '#475569');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(22, curY, 44, bh);
+      ctx.strokeRect(22, curY, 44, bh);
+      if (bh >= 11) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 8.5px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(mm.toFixed(2), 44, curY + bh * 0.75);
+      }
+    });
 
-  // ハイトゲージ支柱＆ピック測定子アーム
-  const colX = splitX - 28;
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(colX, 20, 8, baseY - 20);
-  const probeY = Math.max(26, Math.min(baseY - 12, targetY - errorMm * 220));
-  ctx.strokeStyle = withinTolerance ? '#22c55e' : '#f59e0b';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(colX, probeY);
-  ctx.lineTo(68, probeY + 6);
-  ctx.stroke();
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.arc(68, probeY + 6, 3.2, 0, Math.PI * 2);
-  ctx.fill();
+    const targetY = baseY - heightGap.targetHeightMm * scale;
+    ctx.strokeStyle = heightGap.blockVerified ? '#22c55e' : '#38bdf8';
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(14, targetY);
+    ctx.lineTo(splitX - 10, targetY);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 10px ui-monospace, monospace';
-  ctx.fillText(`REF: ${heightGap.targetHeightMm.toFixed(2)}mm`, 14, 16);
-  ctx.fillStyle = heightGap.blockVerified ? '#22c55e' : '#f59e0b';
-  ctx.fillText(`BLK: ${sumMm.toFixed(2)}mm`, 14, 29);
+    // ハイトゲージ支柱＋ピック測定子
+    const colX = splitX - 24;
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(colX, 18, 7, baseY - 18);
+    const probeY = Math.max(22, Math.min(baseY - 10, targetY - displayErrorMm * 200));
+    ctx.strokeStyle = withinTolerance ? '#22c55e' : '#f59e0b';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(colX, probeY);
+    ctx.lineTo(66, probeY + 5);
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(66, probeY + 5, 3, 0, Math.PI * 2);
+    ctx.fill();
 
-  // 右側：てこ式ダイヤルゲージ「ピック」精密文字盤
-  const cx = splitX + (width - splitX) * 0.52;
-  const cy = height * 0.5;
-  const r = Math.min((width - splitX) * 0.42, height * 0.41);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 9.5px ui-monospace, monospace';
+    ctx.fillText(`REF: ${heightGap.targetHeightMm.toFixed(2)}mm`, 12, 14);
+    ctx.fillStyle = heightGap.blockVerified ? '#22c55e' : '#f59e0b';
+    ctx.fillText(`BLK: ${sumMm.toFixed(2)}mm`, 12, 26);
+  }
 
-  // 外ベゼル
+  // 右側：てこ式ダイヤルゲージ「ピック」精密文字盤（常時表示）
+  const cx = splitX + (width - splitX) * 0.53;
+  const cy = height * 0.51;
+  const r = Math.min((width - splitX) * 0.43, height * 0.43);
+
   ctx.fillStyle = '#1e293b';
   ctx.strokeStyle = withinTolerance ? '#22c55e' : '#38bdf8';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // 文字盤
-  ctx.fillStyle = '#091019';
+  ctx.fillStyle = '#080e16';
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // ±0.01mm 緑許容ゾーン弧（上端 -PI/2 を0.00として ±0.10mm = ±135deg）
   const angleFor = mm => {
     const clamped = Math.max(-0.1, Math.min(0.1, mm));
     return -Math.PI / 2 + (clamped / 0.1) * (Math.PI * 0.78);
   };
   ctx.strokeStyle = 'rgba(34, 197, 94, 0.55)';
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.arc(cx, cy, r - 8, angleFor(-HEIGHT_TOLERANCE_MM), angleFor(HEIGHT_TOLERANCE_MM));
+  ctx.arc(cx, cy, r - 7, angleFor(-HEIGHT_TOLERANCE_MM), angleFor(HEIGHT_TOLERANCE_MM));
   ctx.stroke();
 
-  // 目盛り（0.01mm刻み）
   for (let i = -10; i <= 10; i++) {
-    const mm = i * 0.01;
-    const a = angleFor(mm);
+    const a = angleFor(i * 0.01);
     const major = i % 5 === 0;
-    const inner = r - (major ? 14 : 9);
+    const inner = r - (major ? 12 : 8);
     ctx.strokeStyle = i === 0 ? '#22c55e' : major ? '#e2e8f0' : '#64748b';
-    ctx.lineWidth = i === 0 ? 2 : major ? 1.5 : 1;
+    ctx.lineWidth = i === 0 ? 2 : major ? 1.4 : 0.9;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
     ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
     ctx.stroke();
   }
 
-  // 文字盤ラベル
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 9px ui-monospace, monospace';
+  ctx.font = '700 8.5px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.fillText('0.01mm', cx, cy - r * 0.34);
-  ctx.fillText('0', cx, cy - r + 24);
 
-  // 針
-  const needleAngle = angleFor(errorMm);
+  const needleAngle = angleFor(displayErrorMm);
   ctx.strokeStyle = withinTolerance ? '#22c55e' : '#ef4444';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(cx - Math.cos(needleAngle) * (r * 0.18), cy - Math.sin(needleAngle) * (r * 0.18));
-  ctx.lineTo(cx + Math.cos(needleAngle) * (r - 10), cy + Math.sin(needleAngle) * (r - 10));
+  ctx.lineTo(cx + Math.cos(needleAngle) * (r - 9), cy + Math.sin(needleAngle) * (r - 9));
   ctx.stroke();
 
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = '#f1f5f9';
   ctx.beginPath();
-  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // デジタル誤差表示
   ctx.fillStyle = withinTolerance ? '#22c55e' : '#f59e0b';
-  ctx.font = '700 12px ui-monospace, monospace';
-  const sign = errorMm >= 0 ? '+' : '';
-  ctx.fillText(`${sign}${errorMm.toFixed(3)} mm`, cx, cy + r * 0.45);
+  ctx.font = '700 11px ui-monospace, monospace';
+  const sign = displayErrorMm >= 0 ? '+' : '';
+  ctx.fillText(`${sign}${displayErrorMm.toFixed(3)}mm`, cx, cy + r * 0.47);
 }
 
 // ============================================================
-// 工程4：実体顕微鏡キャンバス（FPCコネクタ・モールド＆金メッキ端子傷）
+// 工程4：実体顕微鏡キャンバス（ピンセット採取アニメ＋立体モールド＆10本金メッキ端子）
 // ============================================================
-export function drawMicroscopeCanvas(canvas, machine, inspect, nowMs = 0) {
+export function drawMicroscopeCanvas(canvas, machine, inspect, nowMs = 0, pickAnim = 1) {
   const { ctx, width, height } = fitCanvas(canvas);
-  ctx.fillStyle = '#070b11';
+  ctx.fillStyle = '#060a10';
   ctx.fillRect(0, 0, width, height);
 
   const cx = width / 2;
   const cy = height / 2;
   const radius = Math.min(width, height) * 0.46;
 
-  // 顕微鏡接眼レンズ内クリップ
+  if (!inspect.connectorPicked) {
+    // テスト流し中：搬送レールを流れるFPCコネクタと待機ピンセット
+    drawBlueprintGrid(ctx, width, height, 18);
+    const ry = cy - 18;
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#64748b';
+    ctx.fillRect(14, ry, width - 28, 36);
+    ctx.strokeRect(14, ry, width - 28, 36);
+
+    const flow = (nowMs * 0.06) % 72;
+    for (let x = -40 + flow; x < width + 40; x += 72) {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(x, ry + 8, 22, 20);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(x + 22, ry + 11, 14, 14);
+    }
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('試運転コネクタ流動中 — ピンセットで採取して顕微鏡へ', cx, height - 14);
+    return;
+  }
+
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
 
-  // 照明背景
-  const light = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius);
-  light.addColorStop(0, '#1e2c3d');
-  light.addColorStop(1, '#0c131d');
+  const light = ctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy, radius);
+  light.addColorStop(0, '#223247');
+  light.addColorStop(0.75, '#121c29');
+  light.addColorStop(1, '#080e16');
   ctx.fillStyle = light;
   ctx.fillRect(0, 0, width, height);
 
-  if (!inspect.connectorPicked) {
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('ピンセットでコネクタをセットしてください', cx, cy);
-  } else {
-    const zoomScale = inspect.zoom === 80 ? 2.15 : inspect.zoom === 40 ? 1.45 : 1.0;
-    const offsetX = (0.5 - inspect.viewX) * width * 0.7 * zoomScale;
-    const offsetY = (0.5 - inspect.viewY) * height * 0.7 * zoomScale;
+  const zoomScale = inspect.zoom === 80 ? 2.15 : inspect.zoom === 40 ? 1.45 : 1.0;
+  const offsetX = (0.5 - inspect.viewX) * width * 0.7 * zoomScale;
+  const offsetY = (0.5 - inspect.viewY) * height * 0.7 * zoomScale;
+  const dropY = (1 - Math.min(1, pickAnim)) * -32;
+
+  ctx.save();
+  ctx.translate(cx + offsetX, cy + offsetY + dropY);
+  ctx.scale(zoomScale, zoomScale);
+  ctx.translate(-cx, -cy);
+
+  const cw = width * 0.68;
+  const ch = height * 0.48;
+  const lx = cx - cw / 2;
+  const ly = cy - ch / 2;
+  const housingW = cw * 0.56;
+
+  // 黒色LCP樹脂モールドハウジング（立体ベベル・リブ・アクチュエータ溝）
+  const hGrad = ctx.createLinearGradient(lx, ly, lx, ly + ch);
+  hGrad.addColorStop(0, '#3a4352');
+  hGrad.addColorStop(0.18, '#232a35');
+  hGrad.addColorStop(0.82, '#141922');
+  hGrad.addColorStop(1, '#0b0e14');
+  ctx.fillStyle = hGrad;
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(lx, ly, housingW, ch, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // ハウジング成形リブ＆ロック爪凹部
+  ctx.fillStyle = '#0c1018';
+  ctx.fillRect(lx + 8, ly + 7, housingW - 18, 9);
+  ctx.fillRect(lx + 8, ly + ch - 16, housingW - 18, 9);
+  ctx.fillStyle = '#2d3748';
+  ctx.fillRect(lx + 12, ly + 20, housingW - 24, ch - 40);
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.25)';
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(lx + 12, ly + 20, housingW - 24, ch - 40);
+  // ハウジング側面のスリット群
+  for (let i = 0; i < 6; i++) {
+    const sy = ly + 24 + i * ((ch - 48) / 5);
+    ctx.strokeStyle = 'rgba(10, 14, 20, 0.7)';
+    ctx.beginPath();
+    ctx.moveTo(lx + housingW - 16, sy);
+    ctx.lineTo(lx + housingW, sy);
+    ctx.stroke();
+  }
+
+  // 等間隔に並ぶ金メッキ金属端子（10本・立体リード＆ハイライト）
+  const pinCount = 10;
+  const pinAreaX = lx + housingW - 2;
+  const pinAreaW = cw - housingW + 2;
+  const pinStep = (ch - 14) / pinCount;
+  for (let i = 0; i < pinCount; i++) {
+    const py = ly + 7 + i * pinStep + 1;
+    const ph = Math.max(3.6, pinStep * 0.56);
+    const pGrad = ctx.createLinearGradient(pinAreaX, py, pinAreaX, py + ph);
+    pGrad.addColorStop(0, '#fef08a');
+    pGrad.addColorStop(0.35, '#eab308');
+    pGrad.addColorStop(0.75, '#b45309');
+    pGrad.addColorStop(1, '#78350f');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(pinAreaX, py, pinAreaW, ph);
+    // 端子先端の曲げ加工（ガルウィング）陰影
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.fillRect(pinAreaX + pinAreaW * 0.68, py + 0.6, pinAreaW * 0.22, ph * 0.35);
+    ctx.strokeStyle = 'rgba(69, 26, 3, 0.6)';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(pinAreaX, py, pinAreaW, ph);
+  }
+
+  // 不良傷の精密描画
+  for (const defect of machine.defects) {
+    const dx = defect.x * width;
+    const dy = defect.y * height;
+    const found = inspect.foundDefectIds.includes(defect.id);
+    const vis = inspect.zoom >= defect.minZoom ? 1.0 : 0.34;
 
     ctx.save();
-    ctx.translate(cx + offsetX, cy + offsetY);
-    ctx.scale(zoomScale, zoomScale);
-    ctx.translate(-cx, -cy);
-
-    // FPCコネクタ本体（左半分：黒モールドハウジング、右半分：金メッキ端子列）
-    const cw = width * 0.66;
-    const ch = height * 0.44;
-    const lx = cx - cw / 2;
-    const ly = cy - ch / 2;
-
-    // 樹脂ハウジング（黒色LCPモールド）
-    const hGrad = ctx.createLinearGradient(lx, ly, lx, ly + ch);
-    hGrad.addColorStop(0, '#333b48');
-    hGrad.addColorStop(0.5, '#1d222b');
-    hGrad.addColorStop(1, '#11151b');
-    ctx.fillStyle = hGrad;
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(lx, ly, cw * 0.56, ch, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // モールドのロック爪・溝表現
-    ctx.fillStyle = '#0b0f14';
-    ctx.fillRect(lx + 10, ly + 8, cw * 0.46, 10);
-    ctx.fillRect(lx + 10, ly + ch - 18, cw * 0.46, 10);
-
-    // 金メッキ金属端子（等間隔ピン列）
-    const pinCount = 8;
-    const pinAreaX = lx + cw * 0.54;
-    const pinAreaW = cw * 0.46;
-    const pinGap = ch / (pinCount + 1);
-    for (let i = 0; i < pinCount; i++) {
-      const py = ly + pinGap * (i + 1) - 3.5;
-      const pGrad = ctx.createLinearGradient(pinAreaX, py, pinAreaX + pinAreaW, py + 7);
-      pGrad.addColorStop(0, '#d97706');
-      pGrad.addColorStop(0.5, '#fde047');
-      pGrad.addColorStop(1, '#b45309');
-      ctx.fillStyle = pGrad;
-      ctx.fillRect(pinAreaX, py, pinAreaW, 6.5);
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 0.6;
-      ctx.strokeRect(pinAreaX, py, pinAreaW, 6.5);
-    }
-
-    // 不良傷の描画（倍率が高いほど鮮明に浮かび上がる）
-    for (const defect of machine.defects) {
-      const dx = defect.x * width;
-      const dy = defect.y * height;
-      const found = inspect.foundDefectIds.includes(defect.id);
-      const visibility = inspect.zoom >= defect.minZoom ? 1.0 : 0.32;
-
-      ctx.save();
-      if (defect.partType === 'housing') {
-        // 樹脂の白化擦り傷
-        ctx.strokeStyle = `rgba(241, 245, 249, ${0.85 * visibility})`;
-        ctx.lineWidth = inspect.zoom >= 40 ? 2.2 : 1.1;
+    if (defect.partType === 'housing') {
+      ctx.strokeStyle = `rgba(241, 245, 249, ${0.88 * vis})`;
+      ctx.lineWidth = inspect.zoom >= 40 ? 2.1 : 1.0;
+      ctx.beginPath();
+      ctx.moveTo(dx - 16, dy - 6);
+      ctx.lineTo(dx + 14, dy + 6);
+      ctx.moveTo(dx - 11, dy - 1);
+      ctx.lineTo(dx + 9, dy + 8);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.92 * vis})`;
+      ctx.lineWidth = inspect.zoom >= 80 ? 1.7 : 0.8;
+      ctx.beginPath();
+      ctx.moveTo(dx - 12, dy - 3);
+      ctx.lineTo(dx + 13, dy + 4);
+      ctx.stroke();
+      if (inspect.zoom >= 80) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 0.7;
         ctx.beginPath();
-        ctx.moveTo(dx - 16, dy - 7);
-        ctx.lineTo(dx + 14, dy + 6);
-        ctx.moveTo(dx - 12, dy - 2);
-        ctx.lineTo(dx + 9, dy + 8);
-        ctx.stroke();
-      } else {
-        // 金メッキ端子の鋭い線傷
-        ctx.strokeStyle = `rgba(239, 68, 68, ${0.9 * visibility})`;
-        ctx.lineWidth = inspect.zoom >= 80 ? 1.8 : 0.8;
-        ctx.beginPath();
-        ctx.moveTo(dx - 11, dy - 3);
-        ctx.lineTo(dx + 12, dy + 4);
-        ctx.stroke();
-        if (inspect.zoom >= 80) {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          ctx.moveTo(dx - 11, dy - 4.2);
-          ctx.lineTo(dx + 12, dy + 2.8);
-          ctx.stroke();
-        }
-      }
-
-      if (found) {
-        const pulse = 1 + Math.sin(nowMs * 0.006) * 0.08;
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(dx, dy, 16 * pulse, 0, Math.PI * 2);
+        ctx.moveTo(dx - 12, dy - 4);
+        ctx.lineTo(dx + 13, dy + 3);
         ctx.stroke();
       }
-      ctx.restore();
     }
 
+    if (found) {
+      const pulse = 1 + Math.sin(nowMs * 0.006) * 0.08;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 15 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  // レチクル（十字線＋同心円）
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  // ピンセット採取直後のリリース演出（pickAnim < 1 の間のみ）
+  if (pickAnim < 0.95) {
+    const open = pickAnim * 16;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + 55, cy - 55);
+    ctx.lineTo(cx + 4 + open, cy - 4);
+    ctx.moveTo(cx + 62, cy - 48);
+    ctx.lineTo(cx + 4 + open, cy + 8 + open * 0.5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // 光学レチクル
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(cx - radius, cy);
@@ -692,110 +1110,181 @@ export function drawMicroscopeCanvas(canvas, machine, inspect, nowMs = 0) {
   ctx.beginPath();
   ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
   ctx.stroke();
-
   ctx.restore();
 
-  // 接眼外リング
   ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 倍率＆スケールバー
   ctx.fillStyle = '#38bdf8';
-  ctx.font = '700 11px ui-monospace, monospace';
+  ctx.font = '700 10.5px ui-monospace, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`MAG ${inspect.zoom}x`, 12, 18);
+  ctx.fillText(`MAG ${inspect.zoom}x`, 10, 16);
   const scaleUm = inspect.zoom === 80 ? '50um' : inspect.zoom === 40 ? '100um' : '200um';
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(scaleUm, width - 54, height - 12);
+  ctx.fillText(scaleUm, width - 48, height - 10);
   ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(width - 54, height - 6);
-  ctx.lineTo(width - 14, height - 6);
+  ctx.moveTo(width - 48, height - 5);
+  ctx.lineTo(width - 12, height - 5);
   ctx.stroke();
 }
 
 // ============================================================
-// 工程5：精密研磨キャンバス（表面粗さRa→鏡面変化＋火花＋公差ライン）
+// 工程5：精密研磨キャンバス（選択中工具の実描画追従＋鏡面変化＋火花／青棒ツヤ）
 // ============================================================
-export function drawPolishCanvas(canvas, spot, tool, strokePos = null, sparks = [], overcutFlash = 0) {
+function drawActivePolishTool(ctx, toolId, x, y, nowMs) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (toolId === 'diamond_file') {
+    ctx.rotate(-0.42);
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-4, -34, 8, 36);
+    ctx.strokeRect(-4, -34, 8, 36);
+    ctx.strokeStyle = '#334155';
+    for (let i = -30; i < 0; i += 6) {
+      ctx.beginPath();
+      ctx.moveTo(-4, i);
+      ctx.lineTo(4, i + 4);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-5, 2, 10, 18);
+  } else if (toolId === 'oil_stone') {
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-22, -10, 44, 20, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.fillRect(-18, -6, 36, 5);
+  } else if (toolId === 'fiber_stone') {
+    ctx.rotate(-0.55);
+    ctx.fillStyle = '#f97316';
+    ctx.strokeStyle = '#fed7aa';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-3.2, -32, 6.4, 34);
+    ctx.strokeRect(-3.2, -32, 6.4, 34);
+  } else if (toolId === 'arkansas_stone') {
+    ctx.rotate(-0.14);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-20, -9, 40, 18, 3);
+    ctx.fill();
+    ctx.stroke();
+  } else if (toolId === 'router') {
+    ctx.rotate(-0.5);
+    // 高速回転ビット＆モーションリング
+    const spin = (nowMs * 0.03) % (Math.PI * 2);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, spin, spin + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-4, 6, 8, 26);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeRect(-4, 6, 8, 26);
+  } else if (toolId === 'bench_grinder') {
+    // 高速回転する緑のバフ盤＋青棒ツヤ
+    const spin = (nowMs * 0.025) % (Math.PI * 2);
+    const buffGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
+    buffGrad.addColorStop(0, 'rgba(34, 197, 94, 0.9)');
+    buffGrad.addColorStop(0.65, 'rgba(22, 163, 74, 0.65)');
+    buffGrad.addColorStop(1, 'rgba(74, 222, 128, 0.1)');
+    ctx.fillStyle = buffGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#86efac';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 4; i++) {
+      const a = spin + (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+      ctx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawPolishCanvas(canvas, spot, tool, strokePos = null, sparks = [], overcutFlash = 0, nowMs = 0) {
   const { ctx, width, height } = fitCanvas(canvas);
   drawBlueprintGrid(ctx, width, height, 18);
 
-  const px = 16;
-  const py = 26;
-  const pw = width - 32;
-  const ph = height - 66;
+  const px = 14;
+  const py = 22;
+  const pw = width - 28;
+  const ph = height - 56;
 
-  // 0（荒い）.. 1（鏡面）
   const mirrorRatio = Math.max(0, Math.min(1, 1 - (spot.currentRa - spot.targetRa) / Math.max(0.1, spot.initialRa - spot.targetRa)));
 
-  // 金属表面ベース
   const surf = ctx.createLinearGradient(px, py, px + pw, py + ph);
   if (mirrorRatio >= 0.98) {
     surf.addColorStop(0, '#94a3b8');
-    surf.addColorStop(0.35, '#f1f5f9');
-    surf.addColorStop(0.55, '#bae6fd');
-    surf.addColorStop(0.75, '#e2e8f0');
+    surf.addColorStop(0.32, '#f8fafc');
+    surf.addColorStop(0.54, '#bae6fd');
+    surf.addColorStop(0.76, '#e2e8f0');
     surf.addColorStop(1, '#64748b');
   } else {
-    surf.addColorStop(0, '#3e4c5c');
+    surf.addColorStop(0, '#3a4858');
     surf.addColorStop(0.5, '#64748b');
-    surf.addColorStop(1, '#2b3644');
+    surf.addColorStop(1, '#283340');
   }
   ctx.fillStyle = surf;
   ctx.strokeStyle = spot.status === 'overcut' ? '#ef4444' : spot.status === 'mirror_ok' ? '#22c55e' : '#38bdf8';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.roundRect(px, py, pw, ph, 7);
+  ctx.roundRect(px, py, pw, ph, 6);
   ctx.fill();
   ctx.stroke();
 
-  // 表面粗さに応じた切削条痕・バリ模様（Raが下がるほど滑らかに消える）
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(px + 2, py + 2, pw - 4, ph - 4, 5);
+  ctx.roundRect(px + 2, py + 2, pw - 4, ph - 4, 4);
   ctx.clip();
 
-  const scratchCount = Math.round((1 - mirrorRatio) * 34);
+  const scratchCount = Math.round((1 - mirrorRatio) * 32);
   for (let i = 0; i < scratchCount; i++) {
-    const sy = py + ((i * 29 + 11) % ph);
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(15, 23, 42, 0.55)' : 'rgba(226, 232, 240, 0.28)';
-    ctx.lineWidth = 0.8 + (1 - mirrorRatio) * 1.4;
+    const sy = py + ((i * 27 + 9) % ph);
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(15, 23, 42, 0.52)' : 'rgba(226, 232, 240, 0.28)';
+    ctx.lineWidth = 0.8 + (1 - mirrorRatio) * 1.3;
     ctx.beginPath();
-    ctx.moveTo(px + ((i * 17) % 40), sy);
-    ctx.lineTo(px + pw - ((i * 23) % 40), sy + ((i % 2 === 0 ? 1 : -1) * (1 - mirrorRatio) * 8));
+    ctx.moveTo(px + ((i * 19) % 36), sy);
+    ctx.lineTo(px + pw - ((i * 23) % 36), sy + ((i % 2 === 0 ? 1 : -1) * (1 - mirrorRatio) * 7));
     ctx.stroke();
   }
 
-  // 鏡面光沢反射帯
-  if (mirrorRatio > 0.35) {
+  if (mirrorRatio > 0.3) {
     const gloss = ctx.createLinearGradient(px, py, px + pw * 0.9, py + ph);
-    gloss.addColorStop(0.25, 'rgba(255,255,255,0)');
-    gloss.addColorStop(0.48, `rgba(255,255,255,${0.48 * mirrorRatio})`);
-    gloss.addColorStop(0.54, `rgba(56,189,248,${0.25 * mirrorRatio})`);
-    gloss.addColorStop(0.75, 'rgba(255,255,255,0)');
+    gloss.addColorStop(0.24, 'rgba(255,255,255,0)');
+    gloss.addColorStop(0.48, `rgba(255,255,255,${0.52 * mirrorRatio})`);
+    gloss.addColorStop(0.55, `rgba(56,189,248,${0.26 * mirrorRatio})`);
+    gloss.addColorStop(0.76, 'rgba(255,255,255,0)');
     ctx.fillStyle = gloss;
     ctx.fillRect(px, py, pw, ph);
   }
 
-  // 両頭グラインダー（緑のバフ／青棒）使用時のバフ光沢
-  if (tool?.id === 'bench_grinder' && strokePos) {
-    const gx = strokePos.x * width;
-    const gy = strokePos.y * height;
-    const buff = ctx.createRadialGradient(gx, gy, 4, gx, gy, 34);
-    buff.addColorStop(0, 'rgba(34, 197, 94, 0.55)');
-    buff.addColorStop(1, 'rgba(34, 197, 94, 0)');
-    ctx.fillStyle = buff;
-    ctx.beginPath();
-    ctx.arc(gx, gy, 34, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 研磨火花・微細パーティクル
   for (const sp of sparks) {
     ctx.fillStyle = sp.color;
     ctx.globalAlpha = Math.max(0, sp.life);
@@ -805,20 +1294,10 @@ export function drawPolishCanvas(canvas, spot, tool, strokePos = null, sparks = 
   }
   ctx.globalAlpha = 1;
 
-  // 工具先端インジケータ
-  if (strokePos) {
-    const tx = strokePos.x * width;
-    const ty = strokePos.y * height;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(tx, ty, 13, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.fill();
+  if (strokePos && tool) {
+    drawActivePolishTool(ctx, tool.id, strokePos.x * width, strokePos.y * height, nowMs);
   }
 
-  // 公差オーバー赤フラッシュ
   if (overcutFlash > 0) {
     ctx.fillStyle = `rgba(239, 68, 68, ${0.42 * overcutFlash})`;
     ctx.fillRect(px, py, pw, ph);
@@ -826,49 +1305,47 @@ export function drawPolishCanvas(canvas, spot, tool, strokePos = null, sparks = 
   ctx.restore();
 
   // 下部：寸法削り量（公差リミットバー）
-  const barX = 16;
-  const barY = height - 22;
-  const barW = width - 32;
-  const barH = 12;
+  const barX = 14;
+  const barY = height - 18;
+  const barW = width - 28;
+  const barH = 10;
   const wearPct = Math.min(1, spot.wearUm / spot.maxWearUm);
 
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#091019';
   ctx.fillRect(barX, barY, barW, barH);
   ctx.fillStyle = wearPct > 0.8 ? '#ef4444' : wearPct > 0.55 ? '#f59e0b' : '#38bdf8';
   ctx.fillRect(barX, barY, barW * wearPct, barH);
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = '#334155';
   ctx.strokeRect(barX, barY, barW, barH);
 
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 10px ui-monospace, monospace';
+  ctx.font = '600 9.5px ui-monospace, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`Ra ${spot.currentRa.toFixed(2)}um -> TARGET <= ${spot.targetRa.toFixed(2)}um`, 16, 18);
+  ctx.fillText(`Ra ${spot.currentRa.toFixed(2)}um -> TARGET <= ${spot.targetRa.toFixed(2)}um`, 14, 15);
   ctx.fillStyle = wearPct > 0.8 ? '#ef4444' : '#94a3b8';
-  ctx.fillText(`STOCK REMOVED: ${spot.wearUm.toFixed(1)} / ${spot.maxWearUm.toFixed(1)} um`, 16, barY - 4);
+  ctx.fillText(`STOCK REMOVED: ${spot.wearUm.toFixed(1)} / ${spot.maxWearUm.toFixed(1)} um`, 14, barY - 3);
 }
 
 // ============================================================
-// 工程6：10,000個エンボス梱包高速搬送＆リール巻取アニメーション
+// 工程6：10,000個エンボス梱包高速搬送＆リール巻取
 // ============================================================
 export function drawEmbossCanvas(canvas, progressCount, targetCount, defectCount, tapeOffset, lastPulse) {
   const { ctx, width, height } = fitCanvas(canvas);
   drawBlueprintGrid(ctx, width, height, 18);
 
-  const tapeY = height * 0.46;
-  const tapeH = 44;
-  const reelR = Math.min(44, height * 0.28);
-  const reelX = width - reelR - 18;
+  const tapeY = height * 0.44;
+  const tapeH = 42;
+  const reelR = Math.min(40, height * 0.28);
+  const reelX = width - reelR - 16;
   const reelY = tapeY + tapeH / 2;
 
-  // エンボスキャリアテープ本体（左から右のリールへ高速送り）
   ctx.fillStyle = '#182230';
   ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.4;
   ctx.fillRect(10, tapeY, reelX - 10, tapeH);
   ctx.strokeRect(10, tapeY, reelX - 10, tapeH);
 
-  // スプロケット送り穴＆ポケット内FPCコネクタ
-  const pitch = 34;
+  const pitch = 32;
   const shift = tapeOffset % pitch;
   ctx.save();
   ctx.beginPath();
@@ -876,45 +1353,39 @@ export function drawEmbossCanvas(canvas, progressCount, targetCount, defectCount
   ctx.clip();
 
   for (let x = 10 - pitch + shift; x < reelX + pitch; x += pitch) {
-    // 上部スプロケット穴
     ctx.fillStyle = '#091019';
     ctx.beginPath();
-    ctx.arc(x + pitch / 2, tapeY + 6, 2.3, 0, Math.PI * 2);
+    ctx.arc(x + pitch / 2, tapeY + 6, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // エンボスポケット
-    ctx.fillStyle = '#0e1724';
+    ctx.fillStyle = '#0d1622';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1;
-    ctx.fillRect(x + 4, tapeY + 12, pitch - 8, 24);
-    ctx.strokeRect(x + 4, tapeY + 12, pitch - 8, 24);
+    ctx.fillRect(x + 4, tapeY + 12, pitch - 8, 22);
+    ctx.strokeRect(x + 4, tapeY + 12, pitch - 8, 22);
 
-    // 収納コネクタ（モールド＋金端子）
     ctx.fillStyle = '#1f2937';
-    ctx.fillRect(x + 7, tapeY + 16, 11, 16);
+    ctx.fillRect(x + 7, tapeY + 15, 10, 16);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(x + 18, tapeY + 18, 8, 12);
+    ctx.fillRect(x + 17, tapeY + 17, 7, 12);
   }
   ctx.restore();
 
-  // 光学検査レーザーヘッド（テープ中央）
   const sensorX = (reelX - 10) * 0.55;
   ctx.fillStyle = '#334155';
-  ctx.fillRect(sensorX - 14, tapeY - 26, 28, 14);
-  const beamColor = lastPulse === 'ng' ? '#ef4444' : '#22c55e';
-  ctx.strokeStyle = beamColor;
+  ctx.fillRect(sensorX - 13, tapeY - 22, 26, 12);
+  ctx.strokeStyle = lastPulse === 'ng' ? '#ef4444' : '#22c55e';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(sensorX, tapeY - 12);
+  ctx.moveTo(sensorX, tapeY - 10);
   ctx.lineTo(sensorX, tapeY + tapeH);
   ctx.stroke();
 
-  // 巻取リール（回転スポーク）
   const ratio = Math.min(1, progressCount / Math.max(1, targetCount));
-  const woundR = reelR * (0.38 + 0.52 * ratio);
+  const woundR = reelR * (0.36 + 0.54 * ratio);
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(reelX, reelY, reelR, 0, Math.PI * 2);
   ctx.fill();
@@ -927,7 +1398,7 @@ export function drawEmbossCanvas(canvas, progressCount, targetCount, defectCount
 
   const angle = (tapeOffset * 0.08) % (Math.PI * 2);
   ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   for (let i = 0; i < 3; i++) {
     const a = angle + (i * Math.PI * 2) / 3;
     ctx.beginPath();
@@ -937,17 +1408,15 @@ export function drawEmbossCanvas(canvas, progressCount, targetCount, defectCount
   }
   ctx.fillStyle = '#38bdf8';
   ctx.beginPath();
-  ctx.arc(reelX, reelY, 5, 0, Math.PI * 2);
+  ctx.arc(reelX, reelY, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // 上部カウンターHUD
   const ratePct = progressCount > 0 ? (defectCount / progressCount) * 100 : 0;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(`COUNT: ${String(progressCount).padStart(5, '0')} / ${targetCount.toLocaleString()}`, 12, 22);
-
+  ctx.font = '700 12.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(`COUNT: ${String(progressCount).padStart(5, '0')} / ${targetCount.toLocaleString()}`, 10, 20);
   ctx.fillStyle = ratePct > 1.0 ? '#ef4444' : '#22c55e';
-  ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText(`NG: ${defectCount} (${ratePct.toFixed(2)}%)  [LIMIT <= 1.00%]`, 12, height - 10);
+  ctx.font = '700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(`NG: ${defectCount} (${ratePct.toFixed(2)}%)  [LIMIT <= 1.00%]`, 10, height - 9);
 }

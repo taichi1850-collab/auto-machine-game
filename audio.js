@@ -86,6 +86,18 @@ export function createAudio(initialMuted = false) {
       tone(290, 0.07, { type: 'square', gain: 0.06, endFreq: 190 });
       tone(980, 0.05, { type: 'triangle', gain: 0.05, delay: 0.02 });
     },
+    boltTurnTick(torqueRatio = 0.5) {
+      const f = 820 - Math.min(1, Math.max(0, torqueRatio)) * 460;
+      tone(f, 0.032, { type: 'triangle', gain: 0.045, endFreq: f * 0.72 });
+    },
+    blockClink() {
+      tone(1920, 0.055, { type: 'sine', gain: 0.065, endFreq: 1480 });
+      tone(2880, 0.04, { type: 'triangle', gain: 0.04, delay: 0.015 });
+    },
+    overtimeBell() {
+      tone(587.3, 0.16, { type: 'triangle', gain: 0.075, delay: 0 });
+      tone(440, 0.24, { type: 'triangle', gain: 0.075, delay: 0.16 });
+    },
     boltTorqueOk() {
       tone(740, 0.06, { type: 'triangle', gain: 0.09, endFreq: 1120 });
       tone(1480, 0.11, { type: 'sine', gain: 0.07, delay: 0.045 });

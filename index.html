@@ -13,15 +13,15 @@
     <header class="topbar">
       <div class="topbar-left">
         <button id="btnBackTitle" class="icon-btn" type="button" hidden aria-label="号機選択へ戻る"></button>
-        <div class="brand-block">
-          <span class="brand-company" id="brandCompany">松江精密工業株式会社</span>
-          <span class="brand-sub" id="brandSub">コネクタ事業本部 製造一課 自動機組み立て係</span>
+        <div class="brand-line">
+          <span class="brand-company" id="brandCompany">松江精密工業</span>
+          <span class="brand-sub" id="brandSub">自動機組立係</span>
         </div>
       </div>
       <div class="topbar-actions">
-        <span class="version-pill" id="versionPill">v0.1.0</span>
-        <button id="btnReference" class="chip-btn" type="button" aria-haspopup="dialog">工具図鑑</button>
-        <button id="btnMute" class="chip-btn" type="button" aria-pressed="false">音 ON</button>
+        <span class="version-pill" id="versionPill">v0.2.0</span>
+        <button id="btnReference" class="chip-btn" type="button" aria-haspopup="dialog">図鑑</button>
+        <button id="btnMute" class="chip-btn" type="button" aria-pressed="false">音</button>
       </div>
     </header>
 
@@ -30,7 +30,7 @@
       <div class="mentor-body">
         <div class="mentor-head">
           <strong id="mentorName">ヒキチ先輩</strong>
-          <span class="mentor-role" id="mentorRole">製造一課 指導係</span>
+          <span class="mentor-role" id="mentorRole">指導係</span>
         </div>
         <p class="mentor-speech" id="mentorSpeech"></p>
       </div>
@@ -39,9 +39,18 @@
     <!-- タイトル＆号機選択画面 -->
     <main id="screenTitle" class="screen screen-title">
       <div class="title-hero">
-        <div class="hero-eyebrow">MATSUE PRECISION / AUTO-MACHINE ASSEMBLY</div>
-        <h1>自動機組み立てゲーム</h1>
-        <p class="hero-meta" id="protagonistMeta">新入社員1年目（18歳・高卒） / 目標：10,000個エンボス梱包 不良率 1.00%以下</p>
+        <div class="title-hero-top">
+          <div>
+            <div class="hero-eyebrow">MATSUE PRECISION / AUTO-MACHINE</div>
+            <h1>自動機組み立てゲーム</h1>
+          </div>
+          <div class="timer-toggle" role="group" aria-label="納期タイマー設定">
+            <span class="timer-toggle-label">納期</span>
+            <button type="button" class="seg-btn active" id="btnTimerOn" aria-pressed="true">ON</button>
+            <button type="button" class="seg-btn" id="btnTimerOff" aria-pressed="false">OFF</button>
+          </div>
+        </div>
+        <p class="hero-meta" id="protagonistMeta">18歳・高卒・新入社員1年目 / 10,000個梱包 1.00%以下で出荷合格</p>
       </div>
       <div class="machine-grid" id="machineGrid" aria-label="号機一覧"></div>
     </main>
@@ -53,7 +62,11 @@
           <span class="mono-code" id="workMachineCode">MF-175-01</span>
           <strong id="workMachineName">MINIFLEX 175-ST 1号機</strong>
         </div>
-        <span class="mono-timer" id="workTimer">00:00</span>
+        <div class="shift-clock" id="shiftClock" data-status="regular" aria-label="現場時計と納期残り時間">
+          <span class="shift-badge" id="shiftBadge">定時</span>
+          <span class="shift-time" id="shiftTimeText">08:30</span>
+          <span class="shift-rem" id="shiftRemText">04:00</span>
+        </div>
       </div>
       <nav class="step-rail" id="stepRail" aria-label="作業工程"></nav>
       <section class="stage-workspace" id="stageWorkspace"></section>
@@ -65,16 +78,32 @@
     </main>
   </div>
 
-  <!-- 工具・測定具リファレンス（ミニ図鑑） -->
-  <dialog id="refModal" class="ref-dialog" aria-labelledby="refTitle">
-    <header class="ref-header">
+  <!-- 工具・ユニットリファレンス（ミニ図鑑） -->
+  <dialog id="refModal" class="modal-dialog" aria-labelledby="refTitle">
+    <header class="modal-header">
       <div>
         <span class="hero-eyebrow">WORKSHOP REFERENCE</span>
-        <h2 id="refTitle">工具・測定具リファレンス（全14種）</h2>
+        <h2 id="refTitle">現場リファレンス</h2>
       </div>
       <button id="btnCloseRef" class="chip-btn" type="button">閉じる</button>
     </header>
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="tab-pill active" data-ref-tab="tools" aria-selected="true">工具・測定具 (14)</button>
+      <button type="button" class="tab-pill" data-ref-tab="units" aria-selected="false">自動機ユニット (7)</button>
+    </div>
     <div class="ref-list" id="refList"></div>
+  </dialog>
+
+  <!-- 設計図（組図）オーバーレイ -->
+  <dialog id="blueprintModal" class="modal-dialog" aria-labelledby="bpTitle">
+    <header class="modal-header">
+      <div>
+        <span class="hero-eyebrow">ASSEMBLY BLUEPRINT</span>
+        <h2 id="bpTitle">自動機 組立設計図（組図）</h2>
+      </div>
+      <button id="btnCloseBp" class="chip-btn" type="button">閉じる</button>
+    </header>
+    <div class="bp-body" id="bpBody"></div>
   </dialog>
 
   <script type="module" src="./app.js"></script>
