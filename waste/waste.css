@@ -1,4 +1,4 @@
-/* ゲーム②「メッキ廃液回収シミュレーター」専用スタイル（v0.6.0・全端末1画面完結・OS絵文字ゼロ） */
+/* ゲーム②「メッキ廃液回収シミュレーター」専用スタイル（v0.6.1・iPhone誤爆＆拡大防止・全端末1画面完結） */
 :root {
   color-scheme: dark;
   --bg-deep: #091117;
@@ -17,7 +17,13 @@
   --sans: "Hiragino Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
 [hidden] { display: none !important; }
 
 html, body {
@@ -29,6 +35,7 @@ html, body {
   background: var(--bg-deep);
   color: var(--text);
   font-family: var(--sans);
+  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -40,6 +47,7 @@ body {
 }
 
 button, input { font: inherit; color: inherit; }
+input[type="range"] { touch-action: pan-x; }
 
 button {
   cursor: pointer;
@@ -211,13 +219,10 @@ button:disabled { opacity: 0.42; cursor: default; }
 
 .dialogue-text {
   margin: 0;
-  font-size: 0.69rem;
-  line-height: 1.3;
+  font-size: 0.66rem;
+  line-height: 1.28;
   color: #e2e8f0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* 6フェーズ進捗レール */
@@ -391,7 +396,34 @@ button:disabled { opacity: 0.42; cursor: default; }
   color: #fecaca;
 }
 
-/* 運転・徒歩 ミニGTA親指コントローラ */
+/* 運転・徒歩 マルチタッチ親指コントローラ（左手操舵＋右手加減速の同時長押し対応） */
+.split-drive-pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.05fr);
+  gap: 5px;
+  align-items: stretch;
+  touch-action: none;
+}
+
+.steer-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  touch-action: none;
+}
+
+.steer-pair .pad-btn {
+  min-height: 70px;
+  font-size: 0.72rem;
+}
+
+.center-stack, .pedal-stack {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  touch-action: none;
+}
+
 .pad-row {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -403,6 +435,11 @@ button:disabled { opacity: 0.42; cursor: default; }
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
+  touch-action: none;
+}
+
+.pad-btn, #btnShakeNozzle, #btnReverseBlow, .canvas-frame {
+  touch-action: none;
 }
 
 .pad-btn {
@@ -419,13 +456,24 @@ button:disabled { opacity: 0.42; cursor: default; }
 }
 
 .pad-btn.pressed {
-  background: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.34);
   border-color: var(--cyan);
 }
 
+.pad-btn.drive {
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #bbf7d0;
+}
+
 .pad-btn.rev {
-  border-color: rgba(245, 158, 11, 0.45);
+  border-color: rgba(245, 158, 11, 0.5);
   color: #fde68a;
+}
+
+.pad-btn.cam {
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
+  font-size: 0.62rem;
 }
 
 .sub-box {
@@ -449,6 +497,7 @@ button:disabled { opacity: 0.42; cursor: default; }
   width: 100%;
   min-height: 28px;
   accent-color: var(--green);
+  touch-action: pan-x;
 }
 
 .footer-cta {
@@ -564,18 +613,20 @@ button:disabled { opacity: 0.42; cursor: default; }
   .waste-shell { gap: 3px; padding-block: 3px; }
   .dialogue-bar { padding: 3px 6px; grid-template-columns: 40px minmax(0, 1fr); }
   .char-portrait, .char-svg { width: 40px; height: 40px; }
-  .dialogue-text { font-size: 0.65rem; line-height: 1.24; }
+  .dialogue-text { font-size: 0.61rem; line-height: 1.22; }
   .phase-pill { min-height: 22px; font-size: 0.58rem; }
   .work-panel { padding: 5px; gap: 4px; }
-  .canvas-frame { min-height: 78px; }
-  .action-btn { min-height: 33px; font-size: 0.63rem; }
-  .pad-btn { min-height: 32px; font-size: 0.62rem; }
-  .primary-btn { min-height: 35px; font-size: 0.72rem; }
+  .canvas-frame { min-height: 74px; }
+  .action-btn { min-height: 32px; font-size: 0.62rem; }
+  .pad-btn { min-height: 31px; font-size: 0.61rem; }
+  .steer-pair .pad-btn { min-height: 62px; }
+  .primary-btn { min-height: 34px; font-size: 0.71rem; }
 }
 
 @media (max-height: 600px) {
-  .dialogue-text { -webkit-line-clamp: 1; }
-  .canvas-frame { min-height: 68px; }
-  .action-btn, .pad-btn { min-height: 29px; }
-  .primary-btn { min-height: 32px; }
+  .dialogue-text { font-size: 0.58rem; line-height: 1.18; }
+  .canvas-frame { min-height: 64px; }
+  .action-btn, .pad-btn { min-height: 28px; }
+  .steer-pair .pad-btn { min-height: 54px; }
+  .primary-btn { min-height: 31px; }
 }

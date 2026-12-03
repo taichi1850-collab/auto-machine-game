@@ -17,6 +17,10 @@
 
 *, *::before, *::after {
   box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -28,6 +32,7 @@ html, body {
   background: var(--bg-deep);
   color: var(--text);
   font-family: var(--sans);
+  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 }
 

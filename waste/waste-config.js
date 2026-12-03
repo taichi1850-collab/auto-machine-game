@@ -1,5 +1,5 @@
-// ゲーム②「メッキ廃液回収シミュレーター」定数・箱庭3Dワールド座標設定（v0.6.0）
-export const WASTE_APP_VERSION = 'v0.6.0';
+// ゲーム②「メッキ廃液回収シミュレーター」定数・箱庭3Dワールド座標設定（v0.6.1）
+export const WASTE_APP_VERSION = 'v0.6.1';
 export const WASTE_STORAGE_KEY = 'sanko_eco_waste_v060';
 export const WASTE_DEFAULT_MUTED = true;
 
@@ -47,14 +47,21 @@ export const ADACHI_POS = Object.freeze({
   z: -2.4
 });
 
+// 自力徒歩でのアクション実行可能距離（ワープなし・近接必須）
+export const PROXIMITY_RADIUS = Object.freeze({
+  adachi: 2.4,
+  truckRear: 3.2,
+  tank: 2.6
+});
+
 // 回収パラメータ（ヒアリング回答準拠：120mm / 100kg黒ホース・1,800L回収）
 export const SUCTION_CONFIG = Object.freeze({
   targetVolumeL: 1800,
   truckCapacityL: 4000,
   hoseDiameterMm: 120,
   hoseWeightKg: 100,
-  walkSpeedNormal: 4.4,
-  walkSpeedCarryingHose: 2.2,
+  walkSpeedNormal: 4.5,
+  walkSpeedCarryingHose: 2.35,
   maxFlowLps: 210,
   foamSafeValveMax: 58,
   clogTriggersPct: [38, 76],

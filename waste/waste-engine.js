@@ -2,6 +2,7 @@
 import {
   ADACHI_POS,
   PARKING_BAY,
+  PROXIMITY_RADIUS,
   SUCTION_CONFIG,
   TRUCK_START,
   WASTE_PHASES,
@@ -47,7 +48,7 @@ function collidesWorld(x, z, radius) {
 }
 
 export function getTruckRearPos(truck) {
-  // heading=0 は東(+X)向きなので、後部ホース接続口は -cos(h), -sin(h) 方向 2.5m
+  // heading=0 は東(+X)向きなので、後部ホース接続口は -cos(h), -sin(h) 方向 2.55m
   return {
     x: roundTo(truck.x - Math.cos(truck.heading) * 2.55, 2),
     z: roundTo(truck.z - Math.sin(truck.heading) * 2.55, 2)
@@ -55,7 +56,6 @@ export function getTruckRearPos(truck) {
 }
 
 export function getTruckDoorPos(truck) {
-  // 運転席右ドア脇（外へ安全に降車できる座標）
   const sideAngle = truck.heading + Math.PI / 2;
   const candidates = [
     { x: truck.x + Math.cos(sideAngle) * 2.1, z: truck.z + Math.sin(sideAngle) * 2.1 },
@@ -68,6 +68,10 @@ export function getTruckDoorPos(truck) {
     }
   }
   return { x: clamp(truck.x, WORLD_BOUNDS.minX + 1, WORLD_BOUNDS.maxX - 1), z: clamp(truck.z + 2.2, WORLD_BOUNDS.minZ + 1, WORLD_BOUNDS.maxZ - 1) };
+}
+
+export function getTankFrontPos(tank) {
+  return { x: tank.x, z: tank.z + 1.45 };
 }
 
 export function createWasteSession(seed = 2026) {
@@ -178,16 +182,21 @@ export function departGarage(session) {
 }
 
 // ============================================================
-// Phase 2：ミニ箱庭3D 大型バキュームカー運転＆指定区画駐車
+// Phase 2：ミニ箱庭3D 大型バキュームカー自力運転＆指定区画駐車
 // ============================================================
 export function isTruckParkedInBay(session) {
   const { x, z, speed } = session.truck;
   const inX = Math.abs(x - PARKING_BAY.cx) <= PARKING_BAY.halfW;
   const inZ = Math.abs(z - PARKING_BAY.cz) <= PARKING_BAY.halfL;
   const slow = Math.abs(speed) <= 1.3;
-  // バック駐車判定：車体前部が南(+Z)側、後部吸引口が北(-Z)のタンク側を向いている
   const backedIn = Math.sin(session.truck.heading) > 0.35;
   return { inBay: inX && inZ, slow, parked: inX && inZ && slow, backedIn };
+}
+
+export function getDriveDialogueTransition(wasParked, isParked) {
+  if (!wasParked && isParked) return 'drive_parked';
+  if (wasParked && !isParked) return 'drive_left_bay';
+  return null;
 }
 
 export function stepTruckDriving(session, input, dtSec = 0.016) {
@@ -200,23 +209,22 @@ export function stepTruckDriving(session, input, dtSec = 0.016) {
   const brake = Boolean(input?.brake);
 
   const t = session.truck;
-  const accel = throttle > 0 ? 7.4 : throttle < 0 ? 5.6 : 0;
+  const accel = throttle > 0 ? 7.6 : throttle < 0 ? 5.8 : 0;
   if (brake) {
-    t.speed *= Math.max(0, 1 - dt * 7.5);
+    t.speed *= Math.max(0, 1 - dt * 8.0);
     if (Math.abs(t.speed) < 0.08) t.speed = 0;
   } else if (throttle !== 0) {
-    t.speed = clamp(t.speed + throttle * accel * dt, -4.4, 7.6);
+    t.speed = clamp(t.speed + throttle * accel * dt, -4.6, 7.8);
   } else {
-    t.speed *= Math.max(0, 1 - dt * 3.4);
+    t.speed *= Math.max(0, 1 - dt * 3.6);
     if (Math.abs(t.speed) < 0.05) t.speed = 0;
   }
 
-  t.steerAngle = steer * 0.55;
-  // 低速でも取り回ししやすいよう、微速旋回を滑らかに許可
+  t.steerAngle = steer * 0.58;
   const turnSign = t.speed < -0.05 ? -1 : 1;
-  const speedFactor = Math.min(1, Math.abs(t.speed) / 2.2);
-  if (steer !== 0 && Math.abs(t.speed) > 0.06) {
-    t.heading += steer * 2.15 * speedFactor * turnSign * dt;
+  const speedFactor = Math.min(1, Math.abs(t.speed) / 1.8);
+  if (steer !== 0 && Math.abs(t.speed) > 0.05) {
+    t.heading += steer * 2.25 * speedFactor * turnSign * dt;
   }
   t.reversing = t.speed < -0.15;
 
@@ -245,19 +253,6 @@ export function stepTruckDriving(session, input, dtSec = 0.016) {
   return { ok: true, ...bay, speed: t.speed };
 }
 
-export function autoParkTruckForAssist(session) {
-  // 駐車位置の微調整が難しい場合でも安全にバック駐車できる補助機能
-  session.truck.x = PARKING_BAY.cx;
-  session.truck.z = PARKING_BAY.cz;
-  session.truck.heading = Math.PI / 2; // 後部吸引口が北側(-Z)の廃液タンクを向く理想バック駐車
-  session.truck.speed = 0;
-  session.truck.reversing = false;
-  const bay = isTruckParkedInBay(session);
-  session.truck.parkedInBay = bay.parked;
-  session.truck.backedIn = bay.backedIn;
-  return { ok: true, ...bay };
-}
-
 export function toggleBoardTruck(session) {
   if (session.controlMode === 'truck') {
     const bay = isTruckParkedInBay(session);
@@ -277,12 +272,11 @@ export function toggleBoardTruck(session) {
     return { ok: true, mode: 'foot', backedIn: bay.backedIn };
   }
 
-  // 降車中 → 乗車（ホース運搬中や接続中は不可）
   if (session.hose.carrying || session.hose.connectedTankId) {
     return { ok: false, reason: 'hose_busy' };
   }
   const dist = Math.hypot(session.player.x - session.truck.x, session.player.z - session.truck.z);
-  if (dist > 4.2) {
+  if (dist > 4.4) {
     return { ok: false, reason: 'too_far_from_truck' };
   }
   session.controlMode = 'truck';
@@ -290,8 +284,42 @@ export function toggleBoardTruck(session) {
 }
 
 // ============================================================
-// Phase 3〜4：降車徒歩移動（100kgホース運搬中は歩行速度低下）＆近接判定
+// Phase 3〜4：降車自力徒歩移動（100kgホース運搬中は歩行速度低下）＆厳格近接判定
 // ============================================================
+export function getActionProximity(session) {
+  const p = session.player;
+  const adachiDist = roundTo(Math.hypot(p.x - ADACHI_POS.x, p.z - ADACHI_POS.z), 2);
+  const rear = getTruckRearPos(session.truck);
+  const truckRearDist = roundTo(Math.hypot(p.x - rear.x, p.z - rear.z), 2);
+
+  const tankDistances = {};
+  let nearestTankId = null;
+  let nearestTankDist = Infinity;
+  for (const tk of WASTE_TANKS) {
+    const fp = getTankFrontPos(tk);
+    const d = roundTo(Math.hypot(p.x - fp.x, p.z - fp.z), 2);
+    tankDistances[tk.id] = d;
+    if (d < nearestTankDist) {
+      nearestTankDist = d;
+      nearestTankId = tk.id;
+    }
+  }
+  const targetTankDist = tankDistances[session.hose.targetTankId] ?? Infinity;
+
+  return {
+    adachiDist,
+    nearAdachi: adachiDist <= PROXIMITY_RADIUS.adachi,
+    truckRearDist,
+    nearTruckRear: truckRearDist <= PROXIMITY_RADIUS.truckRear,
+    targetTankDist,
+    nearTargetTank: targetTankDist <= PROXIMITY_RADIUS.tank,
+    tankDistances,
+    nearestTankId,
+    nearestTankDist,
+    nearAnyTank: nearestTankDist <= PROXIMITY_RADIUS.tank
+  };
+}
+
 export function stepPlayerWalk(session, input, dtSec = 0.016) {
   if (session.controlMode !== 'foot') return { ok: false, reason: 'not_on_foot' };
   const dt = clamp(Number(dtSec) || 0.016, 0.002, 0.08);
@@ -303,7 +331,7 @@ export function stepPlayerWalk(session, input, dtSec = 0.016) {
   const p = session.player;
   if (mag < 0.05) {
     p.moving = false;
-    return { ok: true, moving: false, nearby: getNearbyInteractable(session) };
+    return { ok: true, moving: false, proximity: getActionProximity(session) };
   }
   ix /= Math.max(1, mag);
   iz /= Math.max(1, mag);
@@ -328,40 +356,35 @@ export function stepPlayerWalk(session, input, dtSec = 0.016) {
   p.heading = Math.atan2(iz, ix);
   p.walkCycle += dt * (session.hose.carrying ? 6.0 : 10.5);
   p.moving = true;
-  return { ok: true, moving: true, speed, nearby: getNearbyInteractable(session) };
+  return { ok: true, moving: true, speed, proximity: getActionProximity(session) };
 }
 
 export function getNearbyInteractable(session) {
-  const p = session.player;
+  const prox = getActionProximity(session);
   const candidates = [];
-
-  const dAdachi = Math.hypot(p.x - ADACHI_POS.x, p.z - ADACHI_POS.z);
-  if (dAdachi <= 3.1) candidates.push({ type: 'adachi', id: 'adachi', dist: dAdachi, label: 'アダチ主任と話す' });
-
-  const rear = getTruckRearPos(session.truck);
-  const dRear = Math.hypot(p.x - rear.x, p.z - rear.z);
-  if (dRear <= 3.1) candidates.push({ type: 'truck_rear', id: 'truck_rear', dist: dRear, label: 'バキューム車後部ホース' });
-
+  if (prox.nearAdachi) candidates.push({ type: 'adachi', id: 'adachi', dist: prox.adachiDist, label: 'アダチ主任と話す' });
+  if (prox.nearTruckRear) candidates.push({ type: 'truck_rear', id: 'truck_rear', dist: prox.truckRearDist, label: 'バキューム車後部ホース' });
   for (const tk of WASTE_TANKS) {
-    // タンク正面の継手付近 (tk.x, tk.z + 1.45)
-    const dTk = Math.hypot(p.x - tk.x, p.z - (tk.z + 1.45));
-    if (dTk <= 2.4) {
-      candidates.push({ type: 'tank', id: tk.id, dist: dTk, label: `${tk.shortName} 接続口` });
+    const d = prox.tankDistances[tk.id];
+    if (d <= PROXIMITY_RADIUS.tank) {
+      candidates.push({ type: 'tank', id: tk.id, dist: d, label: `${tk.shortName} 接続口` });
     }
   }
-
   candidates.sort((a, b) => a.dist - b.dist);
   return candidates[0] || null;
 }
 
 // ============================================================
-// Phase 3：アダチ主任との立会確認（電子マニフェスト・残量・安全区画）
+// Phase 3：アダチ主任との立会確認（2.4m以内まで自力徒歩で合流必須）
 // ============================================================
 export function talkToAdachi(session) {
   if (session.controlMode !== 'foot') return { ok: false, reason: 'must_exit_truck' };
+  const prox = getActionProximity(session);
+  if (!prox.nearAdachi) {
+    return { ok: false, reason: 'too_far_from_adachi', dist: prox.adachiDist };
+  }
   session.witness.talkedToAdachi = true;
   session.witness.askedWhichTank = true;
-  // 会話時にアダチ主任の正面付近へ自然に視線を合わせる
   session.player.heading = Math.atan2(ADACHI_POS.z - session.player.z, ADACHI_POS.x - session.player.x);
   return {
     ok: true,
@@ -384,10 +407,14 @@ export function confirmWitnessCheck(session, checkId) {
 }
 
 // ============================================================
-// Phase 4：吸着マット敷設 → 120mm/100kg黒ホース運搬 → 混触厳禁タンク接続 → カムロック固定
+// Phase 4：自力徒歩で吸着マット敷設 → 車後部で100kgホース持つ → タンク前で接続＆カムロック固定
 // ============================================================
 export function placeAbsorbentMat(session) {
   if (!session.witness.completed) return { ok: false, reason: 'witness_incomplete' };
+  const prox = getActionProximity(session);
+  if (!prox.nearTargetTank) {
+    return { ok: false, reason: 'too_far_from_target', dist: prox.targetTankDist };
+  }
   session.hose.matPlaced = true;
   return { ok: true };
 }
@@ -395,6 +422,10 @@ export function placeAbsorbentMat(session) {
 export function pickupHeavyHose(session) {
   if (!session.witness.completed) return { ok: false, reason: 'witness_incomplete' };
   if (session.hose.connectedTankId) return { ok: false, reason: 'already_connected' };
+  const prox = getActionProximity(session);
+  if (!prox.nearTruckRear) {
+    return { ok: false, reason: 'too_far_from_truck', dist: prox.truckRearDist };
+  }
   session.hose.carrying = true;
   return { ok: true, weightKg: SUCTION_CONFIG.hoseWeightKg, diameterMm: SUCTION_CONFIG.hoseDiameterMm };
 }
@@ -404,6 +435,12 @@ export function attemptTankConnect(session, tankId) {
   if (!tank) return { ok: false, reason: 'unknown_tank' };
   if (!session.witness.completed) return { ok: false, reason: 'witness_incomplete' };
   if (!session.hose.carrying) return { ok: false, reason: 'need_hose' };
+
+  const prox = getActionProximity(session);
+  const tankDist = prox.tankDistances[tank.id] ?? Infinity;
+  if (tankDist > PROXIMITY_RADIUS.tank) {
+    return { ok: false, reason: 'too_far_from_tank', tank, dist: tankDist };
+  }
 
   // 混触厳禁チェック（指定以外のタンクへは即ブロック＆減点）
   if (tank.id !== session.hose.targetTankId) {
@@ -428,9 +465,6 @@ export function attemptTankConnect(session, tankId) {
 
   session.hose.carrying = false;
   session.hose.connectedTankId = tank.id;
-  // オガワをT-01接続口正面へ配置
-  session.player.x = tank.x;
-  session.player.z = tank.z + 1.65;
   session.player.heading = -Math.PI / 2;
   return { ok: true, tank };
 }

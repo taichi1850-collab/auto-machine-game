@@ -134,8 +134,8 @@ export function createWasteWorld3D() {
   const shutter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 0.16), mats.shutter);
   shutter.position.set(-3.2, 1.6, -6.15);
   const signTex = makeSignTexture(CLIENT_FACTORY.name, CLIENT_FACTORY.yardName);
-  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.5), new THREE.MeshBasicMaterial({ map: signTex }));
-  signMesh.position.set(-5.8, 4.1, -6.12);
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.15), new THREE.MeshBasicMaterial({ map: signTex }));
+  signMesh.position.set(-3.4, 3.35, -6.12);
   factoryBuilding.add(bBody, bRoof, shutter, signMesh);
   scene.add(factoryBuilding);
 
@@ -491,6 +491,14 @@ export function createWasteWorld3D() {
     window.addEventListener('resize', resizeToParent, { passive: true });
   }
 
+  // 徒歩目標地点ガイドリング（アダチ主任／車体後部ホース／T-01接続口を分かりやすく可視化）
+  const guideRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+  const guideRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 24), guideRingMat);
+  guideRing.rotation.x = -Math.PI / 2;
+  guideRing.position.y = 0.05;
+  guideRing.visible = false;
+  scene.add(guideRing);
+
   return {
     available: true,
     domElement: renderer.domElement,
@@ -509,7 +517,7 @@ export function createWasteWorld3D() {
       lastW = 0;
       resizeToParent();
     },
-    render(session, feedback, nowMs) {
+    render(session, feedback, nowMs, cameraMode = 'chase') {
       resizeToParent();
 
       // トラック反映
@@ -559,6 +567,32 @@ export function createWasteWorld3D() {
       adBeacon.visible = session.phaseIndex === 2 && !session.witness.completed;
       adBeacon.position.y = 2.26 + Math.sin(nowMs * 0.005) * 0.08;
 
+      // 徒歩移動時の床面ターゲットガイドリング
+      const pulseScale = 1 + Math.sin(nowMs * 0.006) * 0.08;
+      if (session.phaseIndex === 2 && !session.witness.talkedToAdachi) {
+        guideRing.visible = true;
+        guideRing.position.set(ADACHI_POS.x, 0.05, ADACHI_POS.z);
+        guideRingMat.color.setHex(0x38bdf8);
+        guideRing.scale.setScalar(pulseScale);
+      } else if (session.phaseIndex === 3 && !session.hose.connectedTankId) {
+        guideRing.visible = true;
+        const t1 = WASTE_TANKS[0];
+        if (!session.hose.matPlaced) {
+          guideRing.position.set(t1.x, 0.05, t1.z + 1.45);
+          guideRingMat.color.setHex(0x38bdf8);
+        } else if (!session.hose.carrying) {
+          const rear = getTruckRearPos(session.truck);
+          guideRing.position.set(rear.x, 0.05, rear.z);
+          guideRingMat.color.setHex(0xfacc15);
+        } else {
+          guideRing.position.set(t1.x, 0.05, t1.z + 1.45);
+          guideRingMat.color.setHex(0x22c55e);
+        }
+        guideRing.scale.setScalar(pulseScale);
+      } else {
+        guideRing.visible = false;
+      }
+
       // 120mm黒ホース表示（運搬中・接続中）
       const hoseActive = session.hose.carrying || Boolean(session.hose.connectedTankId);
       hoseGroup.visible = hoseActive;
@@ -583,23 +617,29 @@ export function createWasteWorld3D() {
         leverMat.color.setHex(session.hose.fullyConnected ? 0x22c55e : 0xef4444);
       }
 
-      // フェーズ別カメラワーク（ミニ箱庭3D追従カメラ）
+      // フェーズ別＆視点切替カメラワーク（追従 / 上空）
       if (session.phaseIndex === 0) {
-        // Phase 1：大型バキュームカー＆オガワの車庫点検ショーケース
         const a = nowMs * 0.00032;
         camPosTarget.set(session.truck.x + Math.cos(a) * 7.8, 4.4, session.truck.z + Math.sin(a) * 7.8);
         camLookTarget.set(session.truck.x, 1.35, session.truck.z + 0.5);
       } else if (session.controlMode === 'truck') {
-        // Phase 2：バキュームカー運転 追従俯瞰カメラ（駐車枠と工場ヤードを一望）
-        camPosTarget.set(session.truck.x - 4.8, 10.6, session.truck.z + 10.2);
-        camLookTarget.set(session.truck.x + 1.8, 0.8, session.truck.z - 1.6);
+        if (cameraMode === 'overhead') {
+          const mx = session.truck.x * 0.55 + PARKING_BAY.cx * 0.45;
+          const mz = session.truck.z * 0.55 + PARKING_BAY.cz * 0.45;
+          camPosTarget.set(mx, 26.5, mz + 5.2);
+          camLookTarget.set(mx, 0.2, mz - 0.8);
+        } else {
+          camPosTarget.set(session.truck.x - 4.0, 9.2, session.truck.z + 11.4);
+          camLookTarget.set(session.truck.x + 2.2, 0.7, session.truck.z - 0.8);
+        }
       } else if (session.phaseIndex >= 4) {
-        // Phase 5〜6：T-01タンク・120mm黒ホース・カムロック・バキューム車後部をクローズアップ
         const t1 = WASTE_TANKS[0];
         camPosTarget.set(t1.x - 4.6, 4.2, t1.z + 6.4);
         camLookTarget.set((t1.x + session.truck.x) * 0.48, 1.15, (t1.z + session.truck.z) * 0.52);
+      } else if (cameraMode === 'overhead') {
+        camPosTarget.set(session.player.x, 15.8, session.player.z + 3.2);
+        camLookTarget.set(session.player.x, 0.4, session.player.z - 1.0);
       } else {
-        // Phase 3〜4：オガワ徒歩追従カメラ（アダチ主任・3基タンクの視認性重視）
         camPosTarget.set(session.player.x - 1.2, 6.8, session.player.z + 7.6);
         camLookTarget.set(session.player.x, 1.1, session.player.z - 1.0);
       }

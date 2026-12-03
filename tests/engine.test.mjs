@@ -47,8 +47,8 @@ import {
 } from '../engine.js';
 import { COMPANY, MACHINES, TOOLS, UNIT_CATALOG } from '../machines-data.js';
 
-test('v0.6.0 metadata, 2 playable UI stages (Stage 1 & 5), default mute flag, 5-step Stage 1 & 7-step Stages 2-5, shortName/partShape, and storage compatibility', () => {
-  assert.equal(APP_VERSION, 'v0.6.0');
+test('v0.6.1 metadata, 2 playable UI stages (Stage 1 & 5), default mute flag, 5-step Stage 1 & 7-step Stages 2-5, shortName/partShape, and storage compatibility', () => {
+  assert.equal(APP_VERSION, 'v0.6.1');
   assert.deepEqual(PLAYABLE_MACHINE_IDS, ['miniflex_175_st_1', 'miniflex_ult_500_5']);
   assert.equal(DEFAULT_MUTED, true);
   assert.equal(STORAGE_KEY, 'matsue_precision_auto_machine_v010');

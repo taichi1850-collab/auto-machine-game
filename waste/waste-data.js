@@ -137,7 +137,7 @@ export const WASTE_DIALOGUES = Object.freeze({
   garage_start: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: '今日も松江精密工業さんへメッキ廃液の回収に行くけん。出庫前に保護具と吸着マット、120mm黒ホースを確認しとくけんね。'
+    text: '松江精密工業さんへ廃液回収に行くけん。保護具・吸着マット・120mm黒ホースを確認しとくけんね。'
   },
   garage_ready: {
     speaker: 'ogawa',
@@ -147,22 +147,27 @@ export const WASTE_DIALOGUES = Object.freeze({
   drive_start: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: '松江精密工業さんの構内に入ったけん。黄色の指定駐車枠へバキュームカーを停めてから降車するけんね。'
+    text: '構内に入ったけん。左右で操舵しながら黄色い指定駐車枠へ停めて降車するけんね。'
   },
   drive_parked: {
     speaker: 'ogawa',
     mood: 'smile',
-    text: 'よし、指定枠にビシッと停まったけん！「降車する」を押してアダチ主任のところへ挨拶に行くけん。'
+    text: 'よし、指定枠にビシッと停まったけん！「降車する」を押してアダチ主任へ挨拶に行くけん。'
+  },
+  drive_left_bay: {
+    speaker: 'ogawa',
+    mood: 'sweat',
+    text: 'おっと、駐車枠から出たけん！もう一度黄色い指定駐車枠の中へ停め直すけんね。'
   },
   drive_not_parked: {
     speaker: 'ogawa',
     mood: 'sweat',
-    text: 'まだ黄色い指定駐車枠に入ってないけん！もう少し枠の中まで車を入れてから降りるけんね。'
+    text: 'まだ黄色い指定駐車枠に入ってないけん！枠の中まで車を入れてから降りるけんね。'
   },
   foot_walk_to_adachi: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: '降車完了だけん。ヤード脇のアダチ主任のそばまで歩いて行って、回収タンクと書類を確認するけん。'
+    text: '降車完了だけん。青い目印のアダチ主任のそばまで歩いて行って、回収タンクを確認するけん。'
   },
   witness_ask_tank: {
     speaker: 'ogawa',
@@ -172,37 +177,37 @@ export const WASTE_DIALOGUES = Object.freeze({
   witness_adachi_reply: {
     speaker: 'adachi',
     mood: 'neutral',
-    text: 'お疲れさん、オガワくん。今日は一番左の「T-01 酸性メッキ廃液（1,800L）」だ。隣のアルカリやクロムと絶対に混ぜないようにな。まず書類と区画を確認しよう。'
+    text: 'お疲れさん。今日は左の「T-01 酸性メッキ廃液（1,800L）」だ。他と絶対混ぜないよう書類と区画を確認しよう。'
   },
   witness_done: {
     speaker: 'adachi',
     mood: 'approve',
-    text: 'よし、電子マニフェスト・残量・カラーコーン区画すべてOKだ。廃液は皮膚につけないよう、吸着マットを敷いてからホースを繋いでくれ。'
+    text: '電子マニフェスト・残量・安全区画すべてOKだ。皮膚付着防止のため吸着マットを敷いてホースを繋いでくれ。'
   },
   connect_start: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: 'まずは車体後部から120mm黒ホース（100kg）を持って、T-01の下に吸着マットを敷いてカムロックで繋ぐけんね。'
+    text: '車体後部で100kg黒ホースを持ち、T-01前に吸着マットを敷いてカムロックで繋ぐけんね。'
   },
   connect_mat_placed: {
     speaker: 'ogawa',
     mood: 'smile',
-    text: 'よし、接続口の下に吸着マット敷いとくけんね。これで垂れても皮膚や地面につかんけん安心だわ。'
+    text: 'よし、接続口の下に吸着マット敷いとくけんね。垂れても皮膚や地面につかんけん安心だわ。'
   },
   connect_hose_picked: {
     speaker: 'ogawa',
     mood: 'sweat',
-    text: 'うおっ、この120mm黒ホース、100kgあるけん重いわ〜！足元見ながら T-01 酸性メッキタンクまで運ぶけんね。'
+    text: 'うおっ、120mm黒ホースは100kgあるけん重いわ〜！足元見ながらT-01前まで運ぶけんね。'
   },
   connect_wrong_tank: {
     speaker: 'adachi',
     mood: 'warn',
-    text: 'おいオガワくん待て！そっちは別種廃液だ、混ぜたら混触危険でガスが出るぞ！一番左の「T-01 酸性メッキ廃液」へ繋いでくれ！'
+    text: '待てオガワくん！別種廃液と混ぜたら混触危険でガスが出るぞ！左の「T-01 酸性メッキ」へ繋いでくれ！'
   },
   connect_coupled: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: 'T-01 へ差し込んだけん！あとはカムロックの左右レバーをカチッと締め込んで固定するけんね。'
+    text: 'T-01へ差し込んだけん！あとはカムロックの左右レバーをカチッと締め込んで固定するけんね。'
   },
   connect_locked: {
     speaker: 'ogawa',
@@ -212,12 +217,12 @@ export const WASTE_DIALOGUES = Object.freeze({
   suction_start: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: 'ポンプ起動したけん！底のスラッジ詰まりと、泡立ちによるオーバーフローに気をつけてバルブ調整するけん。'
+    text: 'ポンプ起動したけん！底のスラッジ詰まりと泡立ちオーバーフローに気をつけてバルブ調整するけん。'
   },
   suction_clog: {
     speaker: 'ogawa',
     mood: 'sweat',
-    text: 'うわっ、底に溜まったスラッジ（泥）が120mmホースに詰まったけん！ノズル揺すりか逆圧ブローで抜くけんね！'
+    text: 'うわっ、底のスラッジ（泥）がホースに詰まったけん！ノズル揺すりか逆圧ブローで抜くけんね！'
   },
   suction_clog_cleared: {
     speaker: 'ogawa',
@@ -227,17 +232,17 @@ export const WASTE_DIALOGUES = Object.freeze({
   suction_foam_warn: {
     speaker: 'adachi',
     mood: 'warn',
-    text: '泡が上がってきて満タン近いぞ！そのまま全開だとオーバーフローして飛び散る！バルブを絞ってくれ！'
+    text: '泡が上がってきたぞ！そのまま全開だとオーバーフローして飛び散る！バルブを58%以下へ絞れ！'
   },
   suction_overflow: {
     speaker: 'adachi',
     mood: 'warn',
-    text: '危ない、泡が吹きこぼれかけたぞ！皮膚につかないよう距離を取れ！バルブは絞ってゆっくり吸うんだ！'
+    text: '危ない、泡が吹きこぼれかけたぞ！皮膚につかないよう距離を取れ！バルブは絞って吸うんだ！'
   },
   suction_done: {
     speaker: 'ogawa',
     mood: 'smile',
-    text: '1,800L きっちり吸い切ったけん！ここからがプロの腕の見せどころ、一滴もこぼさんようホースを片付けるけんね。'
+    text: '1,800L吸い切ったけん！ここからプロの腕の見せどころ、一滴もこぼさんようホースを片付けるけんね。'
   },
   cleanup_purged: {
     speaker: 'ogawa',
@@ -247,7 +252,7 @@ export const WASTE_DIALOGUES = Object.freeze({
   cleanup_capped: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: '盲キャップ装着完了だけん！あとは重い100kgの黒ホースをバキューム車のラックへ綺麗に収納するけん。'
+    text: '盲キャップ装着完了だけん！重い100kgの黒ホースをバキューム車のラックへ収納するけん。'
   },
   cleanup_stowed: {
     speaker: 'adachi',
@@ -257,16 +262,16 @@ export const WASTE_DIALOGUES = Object.freeze({
   result_perfect: {
     speaker: 'ogawa',
     mood: 'smile',
-    text: '処理場へ無事帰還、計量・荷下ろし・電子マニフェスト完了報告まで完璧だけん！無事故ゼロ漏洩で気持ちいいわ〜！'
+    text: '処理場へ無事帰還、計量・荷下ろし・電子マニフェスト完了報告まで無事故ゼロ漏洩で完璧だけん！'
   },
   result_ok: {
     speaker: 'ogawa',
     mood: 'neutral',
-    text: '処理場への荷下ろしと電子マニフェスト登録が終わったけん。次はヒヤリハットゼロを目指して完璧に決めるけんね。'
+    text: '処理場への荷下ろしと電子マニフェスト登録が終わったけん。次はヒヤリハットゼロを目指すけんね。'
   },
   result_ng: {
     speaker: 'adachi',
     mood: 'warn',
-    text: '混触ミスやオーバーフローは重大事故につながる。基本の「混ぜない・こぼさない・確認徹底」をもう一度やり直そう。'
+    text: '混触ミスやオーバーフローは重大事故につながる。「混ぜない・こぼさない・確認徹底」をやり直そう。'
   }
 });

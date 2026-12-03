@@ -2193,7 +2193,29 @@ function mountModals() {
 // ============================================================
 // 初期化
 // ============================================================
+function installTouchGuards() {
+  const prevent = ev => ev.preventDefault();
+  document.addEventListener('contextmenu', prevent);
+  document.addEventListener('selectstart', prevent);
+  document.addEventListener('dragstart', prevent);
+  document.addEventListener('gesturestart', prevent);
+  document.addEventListener('gesturechange', prevent);
+  document.addEventListener('gestureend', prevent);
+  document.addEventListener('dblclick', prevent);
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', ev => {
+    const now = Date.now();
+    const t = ev.target;
+    const isInteractive = t && typeof t.closest === 'function' && t.closest('button, a, input');
+    if (now - lastTouchEnd <= 300 && !isInteractive) {
+      ev.preventDefault();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
+}
+
 function init() {
+  installTouchGuards();
   const force2D = new URLSearchParams(window.location.search).get('mode') === '2d';
   if (!force2D) {
     try {

@@ -1,7 +1,7 @@
-// ゲーム②「メッキ廃液回収シミュレーター」メインコントローラ（v0.6.0）
+// ゲーム②「メッキ廃液回収シミュレーター」メインコントローラ（v0.6.1）
 // 三晃エコ環境株式会社（オガワ 30歳・担当）× 松江精密工業株式会社（アダチ主任 50歳）
+// マルチタッチ対応（pointerId管理）・ワープ廃止（完全自力運転＆自力徒歩）・iPhone誤爆＆拡大防止
 import {
-  ADACHI_POS,
   SUCTION_CONFIG,
   WASTE_APP_VERSION,
   WASTE_DEFAULT_MUTED,
@@ -18,13 +18,13 @@ import {
 } from './waste-data.js';
 import {
   attemptTankConnect,
-  autoParkTruckForAssist,
   clearSludgeClog,
   confirmWitnessCheck,
   createWasteSession,
   departGarage,
   finishAndReturnToPlant,
-  getNearbyInteractable,
+  getActionProximity,
+  getDriveDialogueTransition,
   isGarageReady,
   isTruckParkedInBay,
   lockCamlockLever,
@@ -81,24 +81,49 @@ let rafId = 0;
 let lastFrameMs = 0;
 let lastRevBeepMs = 0;
 let feedback = null; // { age, label }
-let parkedNotified = false;
+let wasParkedInBay = false;
+let cameraMode = 'chase'; // 'chase' | 'overhead'
 let renderedPhaseKey = '';
 
-// 連続入力状態（タッチホールド＆PCキーボード統合）
-const held = {
-  up: false,
-  down: false,
-  left: false,
-  right: false,
-  brake: false
-};
+// マルチタッチ pointerId 管理＋PCキーボード管理（左手操舵＋右手加減速の同時長押し対応）
+const activePointers = new Map(); // pointerId -> { key, btn }
+const activeKeys = new Set();
+
+function isControlHeld(key) {
+  if (activeKeys.has(key)) return true;
+  for (const entry of activePointers.values()) {
+    if (entry.key === key) return true;
+  }
+  return false;
+}
 
 function clearHeldInputs() {
-  held.up = false;
-  held.down = false;
-  held.left = false;
-  held.right = false;
-  held.brake = false;
+  for (const entry of activePointers.values()) {
+    entry.btn?.classList.remove('pressed');
+  }
+  activePointers.clear();
+  activeKeys.clear();
+}
+
+function installTouchGuards() {
+  const prevent = ev => ev.preventDefault();
+  document.addEventListener('contextmenu', prevent);
+  document.addEventListener('selectstart', prevent);
+  document.addEventListener('dragstart', prevent);
+  document.addEventListener('gesturestart', prevent);
+  document.addEventListener('gesturechange', prevent);
+  document.addEventListener('gestureend', prevent);
+  document.addEventListener('dblclick', prevent);
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', ev => {
+    const now = Date.now();
+    const t = ev.target;
+    const isInteractive = t && typeof t.closest === 'function' && t.closest('button, a, input');
+    if (now - lastTouchEnd <= 300 && !isInteractive) {
+      ev.preventDefault();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
 }
 
 function setDialogue(keyOrObj, overrideText = null) {
@@ -132,25 +157,39 @@ function renderPhaseRail() {
   }).join('');
 }
 
-function bindHoldButtons(container) {
+function bindMultiTouchHoldButtons(container) {
   container.querySelectorAll('[data-hold]').forEach(btn => {
-    const dir = btn.dataset.hold;
-    const down = ev => {
+    const key = btn.dataset.hold;
+    const onDown = ev => {
       ev.preventDefault();
       audio.unlock();
       try { btn.setPointerCapture(ev.pointerId); } catch {}
-      held[dir] = true;
+      activePointers.set(ev.pointerId, { key, btn });
       btn.classList.add('pressed');
     };
-    const up = () => {
-      held[dir] = false;
-      btn.classList.remove('pressed');
+    const onUp = ev => {
+      const cur = activePointers.get(ev.pointerId);
+      if (cur) {
+        activePointers.delete(ev.pointerId);
+        // 同じキーを押している別指がなければ見た目解除
+        if (!isControlHeld(cur.key)) cur.btn?.classList.remove('pressed');
+      }
     };
     btn.addEventListener('contextmenu', e => e.preventDefault());
-    btn.addEventListener('pointerdown', down);
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointercancel', up);
-    btn.addEventListener('lostpointercapture', up);
+    btn.addEventListener('pointerdown', onDown);
+    btn.addEventListener('pointerup', onUp);
+    btn.addEventListener('pointercancel', onUp);
+    btn.addEventListener('lostpointercapture', onUp);
+  });
+}
+
+function wireCameraToggle(btn) {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    cameraMode = cameraMode === 'chase' ? 'overhead' : 'chase';
+    audio.click();
+    btn.textContent = cameraMode === 'overhead' ? '視点:上空' : '視点:追従';
   });
 }
 
@@ -174,10 +213,66 @@ function phaseRenderKey() {
   ].join('|');
 }
 
+function syncProximityUi() {
+  const prox = getActionProximity(session);
+  if (session.phaseIndex === 2 && !session.witness.talkedToAdachi) {
+    const talkBtn = $('btnTalkAdachi');
+    const talkLabel = $('talkAdachiLabel');
+    const kpi = $('phaseKpi');
+    if (talkBtn && talkLabel) {
+      talkBtn.disabled = !prox.nearAdachi;
+      talkBtn.className = `primary-btn ${prox.nearAdachi ? '' : 'cyan'}`;
+      talkLabel.textContent = prox.nearAdachi
+        ? 'アダチ主任に聞く「どのタンクすいますか？」'
+        : `アダチ主任の近くへ歩く（あと ${prox.adachiDist.toFixed(1)}m）`;
+    }
+    if (kpi) {
+      kpi.textContent = prox.nearAdachi ? '会話OK!' : `主任まで ${prox.adachiDist.toFixed(1)}m`;
+      kpi.className = `kpi-chip ${prox.nearAdachi ? 'ok' : 'warn'}`;
+    }
+  } else if (session.phaseIndex === 3 && !session.hose.connectedTankId) {
+    const h = session.hose;
+    const matBtn = $('btnPlaceMat');
+    const matLbl = $('placeMatLabel');
+    if (matBtn && matLbl) {
+      matBtn.disabled = h.matPlaced || !prox.nearTargetTank;
+      matLbl.textContent = h.matPlaced
+        ? '①吸着マット 敷設済'
+        : prox.nearTargetTank
+          ? '①吸着マットを敷く'
+          : `①マット(T-01へ ${prox.targetTankDist.toFixed(1)}m)`;
+    }
+    const hoseBtn = $('btnPickHose');
+    const hoseLbl = $('pickHoseLabel');
+    if (hoseBtn && hoseLbl) {
+      hoseBtn.disabled = h.carrying || !prox.nearTruckRear;
+      hoseLbl.textContent = h.carrying
+        ? '②100kg黒ホース運搬中'
+        : prox.nearTruckRear
+          ? '②100kg黒ホースを持つ'
+          : `②ホース(車後部 ${prox.truckRearDist.toFixed(1)}m)`;
+    }
+    document.querySelectorAll('[data-connect-tank]').forEach(btn => {
+      const tid = btn.dataset.connectTank;
+      const d = prox.tankDistances[tid] ?? 99;
+      const near = d <= 2.6;
+      const canTry = h.carrying && near;
+      btn.disabled = !canTry;
+      btn.classList.toggle('active', canTry);
+      const lbl = btn.querySelector('span');
+      const tk = WASTE_TANKS.find(t => t.id === tid);
+      if (lbl && tk) {
+        lbl.textContent = near ? `${tk.code} 接続` : `${tk.code} (${d.toFixed(1)}m)`;
+      }
+    });
+  }
+}
+
 function renderPhaseUi(force = false) {
   const key = phaseRenderKey();
   if (!force && key === renderedPhaseKey) return;
   renderedPhaseKey = key;
+  clearHeldInputs();
 
   renderPhaseRail();
   const ph = WASTE_PHASES[session.phaseIndex] || WASTE_PHASES[0];
@@ -188,7 +283,6 @@ function renderPhaseUi(force = false) {
   const kpi = $('phaseKpi');
 
   if (session.phaseIndex === 0) {
-    // Phase 1：出庫前点検（保護具・吸着マット・カラーコーン・120mm黒ホース）
     const doneCnt = DEPARTURE_CHECKS.filter(c => session.garage.checked[c.id]).length;
     const ready = isGarageReady(session);
     kpi.textContent = `${doneCnt}/${DEPARTURE_CHECKS.length} 点検済`;
@@ -231,7 +325,7 @@ function renderPhaseUi(force = false) {
       audio.unlock();
       if (departGarage(session).ok) {
         audio.doorClunk();
-        parkedNotified = false;
+        wasParkedInBay = false;
         setDialogue('drive_start');
         renderPhaseUi(true);
       }
@@ -240,42 +334,35 @@ function renderPhaseUi(force = false) {
   }
 
   if (session.phaseIndex === 1) {
-    // Phase 2：ミニ箱庭3D 大型バキュームカー運転＆バック駐車
+    // Phase 2：完全自力運転（左手ステア＋右手シフト同時長押し対応＋視点切替・ワープボタン廃止）
     const bay = isTruckParkedInBay(session);
     kpi.textContent = bay.parked ? '指定枠 OK' : '構内走行中';
     kpi.className = `kpi-chip ${bay.parked ? 'ok' : 'warn'}`;
 
     controls.innerHTML = `
-      <div class="pad-row">
-        <div class="drive-pad" aria-label="ハンドル＆アクセル操作">
-          <button type="button" class="pad-btn" data-hold="left">左</button>
-          <button type="button" class="pad-btn" data-hold="up">前進 D</button>
-          <button type="button" class="pad-btn" data-hold="right">右</button>
-          <button type="button" class="pad-btn" data-hold="brake">停止</button>
-          <button type="button" class="pad-btn rev" data-hold="down">バック R</button>
-          <button type="button" class="pad-btn" id="btnAutoPark">駐車枠へ</button>
+      <div class="split-drive-pad" aria-label="大型バキュームカー運転パッド">
+        <div class="steer-pair">
+          <button type="button" class="pad-btn" data-hold="left">← 左</button>
+          <button type="button" class="pad-btn" data-hold="right">右 →</button>
         </div>
-        <div class="sub-box" style="align-content:center">
-          <div style="font-size:0.63rem;color:#cbd5e1;line-height:1.3">黄色い指定駐車枠へ大型バキュームカーを停めて降車（PCはWASD/矢印キー対応）。</div>
+        <div class="center-stack">
+          <button type="button" class="pad-btn cam" id="btnToggleCam">${cameraMode === 'overhead' ? '視点:上空' : '視点:追従'}</button>
+          <button type="button" class="pad-btn" data-hold="brake">停止</button>
+        </div>
+        <div class="pedal-stack">
+          <button type="button" class="pad-btn drive" data-hold="up">前進 D</button>
+          <button type="button" class="pad-btn rev" data-hold="down">バック R</button>
         </div>
       </div>
     `;
     footer.innerHTML = `
       <button type="button" class="primary-btn ${bay.parked ? '' : 'cyan'}" id="btnExitTruck" ${bay.parked ? '' : 'disabled'}>
-        ${wasteIconSvg('walk', 15)}<span id="exitTruckLabel">${bay.parked ? '降車してアダチ主任のもとへ' : '指定駐車枠の中へ停車してください'}</span>
+        ${wasteIconSvg('walk', 15)}<span id="exitTruckLabel">${bay.parked ? '降車してアダチ主任のもとへ' : '黄色い指定駐車枠の中へ停車してください'}</span>
       </button>
     `;
 
-    bindHoldButtons(controls);
-    $('btnAutoPark').addEventListener('click', () => {
-      audio.unlock();
-      clearHeldInputs();
-      autoParkTruckForAssist(session);
-      audio.ok();
-      parkedNotified = true;
-      setDialogue('drive_parked');
-      renderPhaseUi(true);
-    });
+    bindMultiTouchHoldButtons(controls);
+    wireCameraToggle($('btnToggleCam'));
     $('btnExitTruck').addEventListener('click', () => {
       audio.unlock();
       clearHeldInputs();
@@ -293,56 +380,55 @@ function renderPhaseUi(force = false) {
   }
 
   if (session.phaseIndex === 2) {
-    // Phase 3：降車徒歩移動＆アダチ主任立会確認
+    // Phase 3：完全自力徒歩でアダチ主任（2.4m以内）へ合流 → 立会3項目確認（ワープボタン廃止）
     const w = session.witness;
     const doneCnt = WITNESS_CHECKS.filter(c => w.checks[c.id]).length;
-    kpi.textContent = w.talkedToAdachi ? `立会 ${doneCnt}/3` : 'アダチ主任へ合流';
+    kpi.textContent = w.talkedToAdachi ? `立会 ${doneCnt}/3` : '主任へ歩く';
     kpi.className = `kpi-chip ${w.completed ? 'ok' : 'warn'}`;
 
     if (!w.talkedToAdachi) {
       controls.innerHTML = `
         <div class="pad-row">
-          <div class="drive-pad" aria-label="オガワ徒歩移動">
+          <div class="drive-pad" aria-label="オガワ徒歩移動パッド">
             <button type="button" class="pad-btn" data-hold="left">←</button>
             <button type="button" class="pad-btn" data-hold="up">↑</button>
             <button type="button" class="pad-btn" data-hold="right">→</button>
             <button type="button" class="pad-btn" id="btnReboard">${wasteIconSvg('truck', 12)}乗車</button>
             <button type="button" class="pad-btn" data-hold="down">↓</button>
-            <button type="button" class="pad-btn" id="btnWalkAdachi">主任前へ</button>
+            <button type="button" class="pad-btn cam" id="btnToggleCam">${cameraMode === 'overhead' ? '視点:上空' : '視点:追従'}</button>
           </div>
           <div class="sub-box" style="align-content:center">
-            <div style="font-size:0.63rem;color:#cbd5e1;line-height:1.3">青い目印のアダチ主任へ歩いて合流し、「どのタンクすいますか？」と確認。</div>
+            <div style="font-size:0.62rem;color:#cbd5e1;line-height:1.28">青いガイドリングのアダチ主任のそば（2.4m以内）まで歩いて合流してください。</div>
           </div>
         </div>
       `;
       footer.innerHTML = `
-        <button type="button" class="primary-btn cyan" id="btnTalkAdachi">
-          ${wasteIconSvg('clipboard', 15)}<span>アダチ主任に聞く「どのタンクすいますか？」</span>
+        <button type="button" class="primary-btn cyan" id="btnTalkAdachi" disabled>
+          ${wasteIconSvg('clipboard', 15)}<span id="talkAdachiLabel">アダチ主任の近くへ歩く</span>
         </button>
       `;
-      bindHoldButtons(controls);
+      bindMultiTouchHoldButtons(controls);
+      wireCameraToggle($('btnToggleCam'));
+      syncProximityUi();
+
       $('btnReboard').addEventListener('click', () => {
         audio.unlock();
         clearHeldInputs();
         if (toggleBoardTruck(session).ok) {
           session.phaseIndex = 1;
+          wasParkedInBay = isTruckParkedInBay(session).parked;
           audio.doorClunk();
           renderPhaseUi(true);
         }
       });
-      $('btnWalkAdachi').addEventListener('click', () => {
-        audio.unlock();
-        session.player.x = ADACHI_POS.x + 1.3;
-        session.player.z = ADACHI_POS.z + 1.2;
-        session.player.heading = Math.atan2(ADACHI_POS.z - session.player.z, ADACHI_POS.x - session.player.x);
-        audio.click();
-      });
       $('btnTalkAdachi').addEventListener('click', () => {
         audio.unlock();
         clearHeldInputs();
-        session.player.x = ADACHI_POS.x + 1.4;
-        session.player.z = ADACHI_POS.z + 1.1;
-        talkToAdachi(session);
+        const res = talkToAdachi(session);
+        if (!res.ok) {
+          audio.hazardAlarm();
+          return;
+        }
         audio.ok();
         setDialogue('witness_ask_tank');
         renderPhaseUi(true);
@@ -394,15 +480,15 @@ function renderPhaseUi(force = false) {
   }
 
   if (session.phaseIndex === 3) {
-    // Phase 4：吸着マット → 120mm/100kg黒ホース運搬 → 混触厳禁タンク接続 → カムロック左右締込
+    // Phase 4：自力徒歩で吸着マット敷設・車後部100kg黒ホース運搬・混触厳禁タンク接続＆カムロック固定
     const h = session.hose;
     kpi.textContent = h.fullyConnected
       ? 'カムロック OK'
       : h.connectedTankId
         ? 'レバー締込'
         : h.carrying
-          ? '100kgホース運搬中'
-          : '準備中';
+          ? '100kg運搬中'
+          : '準備・移動';
     kpi.className = `kpi-chip ${h.fullyConnected ? 'ok' : 'warn'}`;
 
     if (h.connectedTankId) {
@@ -447,41 +533,53 @@ function renderPhaseUi(force = false) {
       controls.innerHTML = `
         <div class="grid-2">
           <button type="button" class="action-btn ${h.matPlaced ? 'done' : ''}" id="btnPlaceMat">
-            ${wasteIconSvg(h.matPlaced ? 'check' : 'mat', 14)}
-            <span>①吸着マット${h.matPlaced ? ' 敷設済' : ' を敷く'}</span>
+            ${wasteIconSvg(h.matPlaced ? 'check' : 'mat', 13)}
+            <span id="placeMatLabel">①吸着マット</span>
           </button>
           <button type="button" class="action-btn ${h.carrying ? 'done' : ''}" id="btnPickHose">
-            ${wasteIconSvg(h.carrying ? 'check' : 'hose', 14)}
-            <span>②100kg黒ホース${h.carrying ? ' 運搬中' : ' を持つ'}</span>
+            ${wasteIconSvg(h.carrying ? 'check' : 'hose', 13)}
+            <span id="pickHoseLabel">②100kg黒ホース</span>
           </button>
         </div>
-        <div class="grid-3" aria-label="廃液タンク接続先選択（混触厳禁）">
+        <div class="grid-3" aria-label="廃液タンク接続先（近づいて接続・混触厳禁）">
           ${WASTE_TANKS.map(tk => `
-            <button type="button" class="action-btn" data-connect-tank="${tk.id}" style="border-color:${tk.badgeColor}">
-              <span>${tk.shortName}</span>
+            <button type="button" class="action-btn" data-connect-tank="${tk.id}" style="border-color:${tk.badgeColor}" disabled>
+              <span>${tk.code}</span>
             </button>
           `).join('')}
         </div>
       `;
       footer.innerHTML = `
-        <div class="drive-pad" style="grid-template-columns:repeat(4,minmax(0,1fr))" aria-label="徒歩移動微調整">
-          <button type="button" class="pad-btn" data-hold="left">← 左</button>
-          <button type="button" class="pad-btn" data-hold="up">↑ 前</button>
-          <button type="button" class="pad-btn" data-hold="down">↓ 後</button>
-          <button type="button" class="pad-btn" data-hold="right">→ 右</button>
+        <div class="drive-pad" style="grid-template-columns:repeat(5,minmax(0,1fr))" aria-label="オガワ徒歩移動">
+          <button type="button" class="pad-btn" data-hold="left">←</button>
+          <button type="button" class="pad-btn" data-hold="up">↑</button>
+          <button type="button" class="pad-btn" data-hold="down">↓</button>
+          <button type="button" class="pad-btn" data-hold="right">→</button>
+          <button type="button" class="pad-btn cam" id="btnToggleCam">${cameraMode === 'overhead' ? '上空' : '追従'}</button>
         </div>
       `;
-      bindHoldButtons(footer);
+      bindMultiTouchHoldButtons(footer);
+      wireCameraToggle($('btnToggleCam'));
+      syncProximityUi();
+
       $('btnPlaceMat').addEventListener('click', () => {
         audio.unlock();
-        placeAbsorbentMat(session);
+        const r = placeAbsorbentMat(session);
+        if (!r.ok) {
+          audio.hazardAlarm();
+          return;
+        }
         audio.ok();
         setDialogue('connect_mat_placed');
         renderPhaseUi(true);
       });
       $('btnPickHose').addEventListener('click', () => {
         audio.unlock();
-        pickupHeavyHose(session);
+        const r = pickupHeavyHose(session);
+        if (!r.ok) {
+          audio.hazardAlarm();
+          return;
+        }
         audio.doorClunk();
         setDialogue('connect_hose_picked');
         renderPhaseUi(true);
@@ -497,9 +595,7 @@ function renderPhaseUi(force = false) {
               setDialogue('connect_wrong_tank');
             } else if (res.reason === 'need_mat') {
               feedback = { age: 0, label: '吸着マットを敷いてから接続してください！' };
-              setDialogue('connect_start', 'おっと、先に①吸着マットを接続口の下へ敷いとくけんね！');
-            } else if (res.reason === 'need_hose') {
-              setDialogue('connect_start', 'まずは②100kgの黒ホースをバキューム車から持って運ぶけんね！');
+              setDialogue('connect_start', 'おっと、先にT-01前へ①吸着マットを敷いとくけんね！');
             }
             return;
           }
@@ -514,7 +610,6 @@ function renderPhaseUi(force = false) {
   }
 
   if (session.phaseIndex === 4) {
-    // Phase 5：メッキ廃液吸引（スラッジ詰まり解消＆泡立ちオーバーフロー制御）
     const s = session.suction;
     kpi.textContent = `${Math.round(s.collectedL)} / ${s.targetVolumeL} L`;
     kpi.className = `kpi-chip ${s.clogged || s.foamLevel >= 78 ? 'ng' : s.pumpRunning ? 'ok' : 'warn'}`;
@@ -681,7 +776,8 @@ function showResultScreen(result) {
 
   $('btnWasteRetry').addEventListener('click', () => {
     session = createWasteSession(Date.now() >>> 0);
-    parkedNotified = false;
+    wasParkedInBay = false;
+    cameraMode = 'chase';
     feedback = null;
     renderedPhaseKey = '';
     $('screenWasteResult').hidden = true;
@@ -702,9 +798,9 @@ function mainLoop(now) {
 
   if (!$('screenWasteWork').hidden) {
     if (session.phaseIndex === 1 && session.controlMode === 'truck') {
-      const throttle = (held.up ? 1 : 0) - (held.down ? 1 : 0);
-      const steer = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-      const res = stepTruckDriving(session, { throttle, steer, brake: held.brake }, dtSec);
+      const throttle = (isControlHeld('up') ? 1 : 0) - (isControlHeld('down') ? 1 : 0);
+      const steer = (isControlHeld('right') ? 1 : 0) - (isControlHeld('left') ? 1 : 0);
+      const res = stepTruckDriving(session, { throttle, steer, brake: isControlHeld('brake') }, dtSec);
       if (session.truck.reversing && now - lastRevBeepMs > 550) {
         lastRevBeepMs = now;
         audio.reverseBeep();
@@ -715,28 +811,24 @@ function mainLoop(now) {
       if (exitBtn && exitLabel && kpi) {
         exitBtn.disabled = !res.parked;
         exitBtn.className = `primary-btn ${res.parked ? '' : 'cyan'}`;
-        exitLabel.textContent = res.parked ? '降車してアダチ主任のもとへ' : '指定駐車枠の中へ停車してください';
+        exitLabel.textContent = res.parked ? '降車してアダチ主任のもとへ' : '黄色い指定駐車枠の中へ停車してください';
         kpi.textContent = res.parked ? '指定枠 OK' : '構内走行中';
         kpi.className = `kpi-chip ${res.parked ? 'ok' : 'warn'}`;
       }
-      if (res.parked && !parkedNotified) {
-        parkedNotified = true;
+      // 枠内侵入・枠外離脱でセリフをリアルタイム同期
+      const transition = getDriveDialogueTransition(wasParkedInBay, res.parked);
+      if (transition === 'drive_parked') {
         audio.ok();
         setDialogue('drive_parked');
+      } else if (transition === 'drive_left_bay') {
+        setDialogue('drive_left_bay');
       }
+      wasParkedInBay = res.parked;
     } else if ((session.phaseIndex === 2 || session.phaseIndex === 3) && session.controlMode === 'foot') {
-      const ix = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-      const iz = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+      const ix = (isControlHeld('right') ? 1 : 0) - (isControlHeld('left') ? 1 : 0);
+      const iz = (isControlHeld('down') ? 1 : 0) - (isControlHeld('up') ? 1 : 0);
       stepPlayerWalk(session, { x: ix, z: iz }, dtSec);
-      // 徒歩でアダチ主任へ近づいたら即会話可能フィードバック
-      const near = getNearbyInteractable(session);
-      if (session.phaseIndex === 2 && !session.witness.talkedToAdachi && near?.id === 'adachi') {
-        const kpi = $('phaseKpi');
-        if (kpi) {
-          kpi.textContent = '主任と会話OK';
-          kpi.className = 'kpi-chip ok';
-        }
-      }
+      syncProximityUi();
     } else if (session.phaseIndex === 4 && session.suction.pumpRunning) {
       const step = stepSuction(session, dtSec);
       const kpi = $('phaseKpi');
@@ -768,7 +860,7 @@ function mainLoop(now) {
 
     const canvas = $('wasteCanvas');
     if (world3d && world3d.available) {
-      world3d.render(session, feedback, now);
+      world3d.render(session, feedback, now, cameraMode);
       drawWasteHud(canvas, session, feedback, now);
     } else {
       drawWaste2DFallback(canvas, session, feedback, now);
@@ -781,14 +873,18 @@ function mainLoop(now) {
 function bindKeyboard() {
   const mapKey = (key, isDown) => {
     const k = key.toLowerCase();
-    if (k === 'w' || key === 'arrowup') held.up = isDown;
-    else if (k === 's' || key === 'arrowdown') held.down = isDown;
-    else if (k === 'a' || key === 'arrowleft') held.left = isDown;
-    else if (k === 'd' || key === 'arrowright') held.right = isDown;
-    else if (k === ' ') held.brake = isDown;
+    let code = null;
+    if (k === 'w' || key === 'ArrowUp') code = 'up';
+    else if (k === 's' || key === 'ArrowDown') code = 'down';
+    else if (k === 'a' || key === 'ArrowLeft') code = 'left';
+    else if (k === 'd' || key === 'ArrowRight') code = 'right';
+    else if (k === ' ') code = 'brake';
+    if (!code) return;
+    if (isDown) activeKeys.add(code);
+    else activeKeys.delete(code);
   };
   window.addEventListener('keydown', ev => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) ev.preventDefault();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(ev.key)) ev.preventDefault();
     mapKey(ev.key, true);
   });
   window.addEventListener('keyup', ev => mapKey(ev.key, false));
@@ -796,6 +892,7 @@ function bindKeyboard() {
 }
 
 function initWasteGame() {
+  installTouchGuards();
   const force2D = new URLSearchParams(window.location.search).get('mode') === '2d';
   if (!force2D) {
     try {
