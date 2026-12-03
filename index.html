@@ -3,109 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1118">
-  <title>自動機組み立てゲーム | 松江精密工業株式会社</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1118' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Cpath d='M16 16l5-5' stroke='%2322c55e' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css">
+  <meta name="theme-color" content="#091018">
+  <title>松江ものづくり・現場シミュレーター ポータル</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23091018' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='12' cy='16' r='5' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3Crect x='18' y='11' width='9' height='10' rx='2' fill='none' stroke='%2322c55e' stroke-width='2.2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./portal.css">
 </head>
 <body>
-  <div id="app" class="console-shell" data-screen="title">
-    <header class="topbar">
-      <div class="topbar-left">
-        <button id="btnBackTitle" class="icon-btn" type="button" hidden aria-label="号機選択へ戻る"></button>
-        <div class="brand-line">
-          <span class="brand-company" id="brandCompany">松江精密工業</span>
-          <span class="brand-sub" id="brandSub">製造一課・組立係</span>
-        </div>
+  <div class="portal-shell" id="portalApp">
+    <header class="portal-header">
+      <div>
+        <div class="portal-eyebrow">MATSUE INDUSTRIAL FIELD SIMULATORS</div>
+        <h1>現場仕事シミュレーター ポータル</h1>
+        <p class="portal-sub">プレイする現場ゲームを選択してください（3D箱庭＆作業台・初回消音設定）</p>
       </div>
-      <div class="topbar-actions">
-        <span class="version-pill" id="versionPill">v0.5.0</span>
-        <button id="btnReference" class="chip-btn" type="button" aria-haspopup="dialog">図鑑</button>
-        <button id="btnMute" class="chip-btn" type="button" aria-pressed="true">消音中</button>
-      </div>
+      <span class="version-badge" id="portalVersion">v0.6.0</span>
     </header>
 
-    <section class="mentor-bar" id="mentorBar" aria-live="polite" data-mood="neutral">
-      <div class="mentor-portrait" id="mentorPortrait"></div>
-      <div class="mentor-body">
-        <div class="mentor-head">
-          <strong id="mentorName">ヒキチ先輩</strong>
-          <span class="mentor-role" id="mentorRole">指導係</span>
+    <main class="portal-grid" aria-label="ゲーム選択">
+      <!-- ① 自動機組み立てゲーム -->
+      <a class="game-card assembly" id="linkAssemblyGame" href="./assembly.html">
+        <div class="card-top">
+          <span class="card-num">GAME 01</span>
+          <span class="card-tag">松江精密工業株式会社</span>
         </div>
-        <p class="mentor-speech" id="mentorSpeech"></p>
-      </div>
-    </section>
-
-    <!-- タイトル＆号機選択画面 -->
-    <main id="screenTitle" class="screen screen-title">
-      <div class="title-hero">
-        <div class="title-hero-top">
-          <div>
-            <div class="hero-eyebrow">MATSUE PRECISION / AUTO-MACHINE</div>
-            <h1>自動機組み立てゲーム</h1>
+        <div class="card-body">
+          <div class="card-art" aria-hidden="true">
+            <svg viewBox="0 0 80 80">
+              <rect x="8" y="48" width="64" height="12" rx="3" fill="#1b2c40" stroke="#38bdf8" stroke-width="2"/>
+              <rect x="14" y="24" width="18" height="24" rx="2" fill="#152232" stroke="#38bdf8" stroke-width="1.8"/>
+              <circle cx="23" cy="36" r="6" fill="none" stroke="#facc15" stroke-width="2"/>
+              <rect x="38" y="16" width="14" height="32" rx="2" fill="#152232" stroke="#38bdf8" stroke-width="1.8"/>
+              <path d="M45 22v18M41 40h8" stroke="#22c55e" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="62" cy="34" r="9" fill="#0d1824" stroke="#38bdf8" stroke-width="2"/>
+              <path d="M62 34l5-5" stroke="#22c55e" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M12 66h56" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3"/>
+            </svg>
           </div>
-          <div class="timer-toggle" role="group" aria-label="納期タイマー設定">
-            <span class="timer-toggle-label">納期</span>
-            <button type="button" class="seg-btn active" id="btnTimerOn" aria-pressed="true">ON</button>
-            <button type="button" class="seg-btn" id="btnTimerOff" aria-pressed="false">OFF</button>
+          <div class="card-copy">
+            <h2>① 自動機組み立てゲーム</h2>
+            <p class="card-subtitle">精密コネクタ自動機 組立・研磨・画像検査</p>
+            <p class="card-desc">脱脂・設計図組立・±0.005mm高さ出し・顕微鏡・精密研磨・画像検査を経て10,000個出荷へ挑む。</p>
           </div>
         </div>
-        <p class="hero-meta" id="protagonistMeta">18歳・高卒・新入社員1年目 / 10,000個梱包 1.00%以下で出荷合格</p>
-      </div>
-      <div class="machine-grid" id="machineGrid" aria-label="号機一覧"></div>
+        <div class="card-chips">
+          <span class="spec-chip">STAGE 1 研修機</span>
+          <span class="spec-chip">STAGE 5 最終試練</span>
+          <span class="spec-chip">3D作業台</span>
+        </div>
+        <div class="card-cta">
+          <span>① 自動機組み立てゲームを開く</span>
+        </div>
+      </a>
+
+      <!-- ② 廃棄物処理ゲーム -->
+      <a class="game-card waste" id="linkWasteGame" href="./waste.html">
+        <div class="card-top">
+          <span class="card-num">GAME 02</span>
+          <span class="card-tag">三晃エコ環境 × 松江精密工業</span>
+        </div>
+        <div class="card-body">
+          <div class="card-art" aria-hidden="true">
+            <svg viewBox="0 0 80 80">
+              <rect x="8" y="34" width="38" height="22" rx="8" fill="#143227" stroke="#22c55e" stroke-width="2"/>
+              <path d="M14 42h26M14 48h20" stroke="#4ade80" stroke-width="1.6"/>
+              <path d="M46 38h18l6 9v9H46Z" fill="#162334" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round"/>
+              <rect x="52" y="41" width="10" height="6" rx="1" fill="#38bdf8" opacity="0.45"/>
+              <circle cx="20" cy="58" r="6" fill="#0b1118" stroke="#cbd5e1" stroke-width="2"/>
+              <circle cx="58" cy="58" r="6" fill="#0b1118" stroke="#cbd5e1" stroke-width="2"/>
+              <circle cx="54" cy="33" r="3" fill="#f59e0b"/>
+              <path d="M8 50c-4 8 6 14 14 14h24" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="card-copy">
+            <h2>② 廃棄物処理ゲーム</h2>
+            <p class="card-subtitle">メッキ廃液回収シミュレーター（箱庭3D）</p>
+            <p class="card-desc">オガワが大型バキュームカーで松江精密工業へ入場。アダチ主任立会のもと120mm黒ホースで安全回収。</p>
+          </div>
+        </div>
+        <div class="card-chips">
+          <span class="spec-chip">ミニ箱庭3D運転＆降車</span>
+          <span class="spec-chip">混触厳禁・カムロック</span>
+          <span class="spec-chip">詰まり・泡制御・片付け</span>
+        </div>
+        <div class="card-cta">
+          <span>② 廃棄物処理ゲームを開く</span>
+        </div>
+      </a>
     </main>
 
-    <!-- 作業画面（全工程） -->
-    <main id="screenWork" class="screen screen-work" hidden>
-      <div class="work-header">
-        <div class="work-machine-info">
-          <span class="mono-code" id="workMachineCode">MF-175-01</span>
-          <strong id="workMachineName">MINIFLEX 175-ST 1号機</strong>
-        </div>
-        <div class="shift-clock" id="shiftClock" data-status="regular" aria-label="現場時計と納期残り時間">
-          <span class="shift-badge" id="shiftBadge">定時</span>
-          <span class="shift-time" id="shiftTimeText">08:30</span>
-          <span class="shift-rem" id="shiftRemText">04:00</span>
-        </div>
-      </div>
-      <nav class="step-rail" id="stepRail" aria-label="作業工程"></nav>
-      <section class="stage-workspace" id="stageWorkspace"></section>
-    </main>
-
-    <!-- 最終出荷判定結果画面 -->
-    <main id="screenResult" class="screen screen-result" hidden>
-      <div class="result-card" id="resultCard"></div>
-    </main>
+    <footer class="portal-footer">
+      <span>ローカル同梱 Three.js 60fps / 2Dフォールバック対応</span>
+      <span>外部CDNゼロ・デフォルト消音</span>
+    </footer>
   </div>
-
-  <!-- 工具・ユニットリファレンス（ミニ図鑑） -->
-  <dialog id="refModal" class="modal-dialog" aria-labelledby="refTitle">
-    <header class="modal-header">
-      <div>
-        <span class="hero-eyebrow">WORKSHOP REFERENCE</span>
-        <h2 id="refTitle">現場リファレンス</h2>
-      </div>
-      <button id="btnCloseRef" class="chip-btn" type="button">閉じる</button>
-    </header>
-    <div class="modal-tabs" role="tablist">
-      <button type="button" class="tab-pill active" data-ref-tab="tools" aria-selected="true">工具・測定具 (14)</button>
-      <button type="button" class="tab-pill" data-ref-tab="units" aria-selected="false">自動機ユニット (7)</button>
-    </div>
-    <div class="ref-list" id="refList"></div>
-  </dialog>
-
-  <!-- 設計図（組図）オーバーレイ -->
-  <dialog id="blueprintModal" class="modal-dialog" aria-labelledby="bpTitle">
-    <header class="modal-header">
-      <div>
-        <span class="hero-eyebrow">ASSEMBLY BLUEPRINT</span>
-        <h2 id="bpTitle">自動機 組立設計図（組図）</h2>
-      </div>
-      <button id="btnCloseBp" class="chip-btn" type="button">閉じる</button>
-    </header>
-    <div class="bp-body" id="bpBody"></div>
-  </dialog>
-
-  <script type="module" src="./app.js"></script>
 </body>
 </html>

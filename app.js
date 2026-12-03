@@ -6,6 +6,7 @@ import {
   BOLT_LENGTHS,
   DEFAULT_MUTED,
   EMBOSS_TARGET_COUNT,
+  PLAYABLE_MACHINE_IDS,
   STEP_META,
   STORAGE_KEY,
   THICKNESS_GAUGE_BLADES
@@ -276,7 +277,8 @@ function renderTitleScreen() {
   setMentor('title');
 
   const grid = $('machineGrid');
-  grid.innerHTML = MACHINES.map(m => {
+  const playableMachines = MACHINES.filter(m => PLAYABLE_MACHINE_IDS.includes(m.id));
+  grid.innerHTML = playableMachines.map(m => {
     const rec = store.records[m.id];
     const diffClass = m.isFinalTrial
       ? 'final'
@@ -2207,7 +2209,7 @@ function init() {
   $('versionPill').textContent = APP_VERSION;
   $('mentorName').textContent = COMPANY.mentor.name;
   $('mentorRole').textContent = COMPANY.mentor.badge;
-  $('protagonistMeta').textContent = `${COMPANY.protagonist.profile} / 全5号機・10,000個出荷チャレンジ`;
+  $('protagonistMeta').textContent = `${COMPANY.protagonist.profile} / STAGE 1 研修機・STAGE 5 最終試練`;
   $('btnBackTitle').innerHTML = iconSvg('back', 15);
   $('btnReference').innerHTML = `${iconSvg('book', 13)}<span>図鑑</span>`;
 

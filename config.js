@@ -1,8 +1,10 @@
-// アプリケーション定数・バージョン設定（v0.5.0）
-export const APP_VERSION = 'v0.5.0';
-// v0.1.0〜v0.4.0 との localStorage 保存互換を維持
+// アプリケーション定数・バージョン設定（v0.6.0）
+export const APP_VERSION = 'v0.6.0';
+// v0.1.0〜v0.5.0 との localStorage 保存互換を維持
 export const STORAGE_KEY = 'matsue_precision_auto_machine_v010';
 export const DEFAULT_MUTED = true;
+// ゲーム① ステージ選択UIに表示する厳選2ステージ（STAGE 1 研修機 / STAGE 5 最終試練）
+export const PLAYABLE_MACHINE_IDS = Object.freeze(['miniflex_175_st_1', 'miniflex_ult_500_5']);
 
 export const EMBOSS_TARGET_COUNT = 10000;
 export const MAX_PASS_DEFECT_COUNT = 100; // 標準合格基準：10,000個中 100個以下（1.00%以下）

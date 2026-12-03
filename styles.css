@@ -192,6 +192,14 @@ button:focus-visible, input:focus-visible {
   white-space: nowrap;
 }
 
+.portal-link {
+  text-decoration: none;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+  border-radius: 6px;
+}
+
 .chip-btn[aria-pressed="true"] {
   border-color: var(--amber);
   background: rgba(245, 158, 11, 0.14);
@@ -347,7 +355,8 @@ button:focus-visible, input:focus-visible {
   overscroll-behavior: contain;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 6px;
+  align-content: start;
+  gap: 8px;
   padding-bottom: 4px;
 }
 
@@ -1283,20 +1292,20 @@ button:focus-visible, input:focus-visible {
   text-overflow: ellipsis;
 }
 
-/* 360〜385px Android端末で戻るボタン表示中も「松江精密工業 製造一課・組立係」と7工程タブを1行全表示 */
-@media (max-width: 385px) {
+/* 360〜420px スマホ端末で「ポータル」リンク追加後もトップバー＆7工程タブを1行全表示 */
+@media (max-width: 420px) {
   .topbar { gap: 3px; padding: 3px 4px; }
-  .icon-btn { width: 25px; min-height: 28px; }
-  .brand-company { font-size: 0.68rem; }
-  .brand-sub { font-size: 0.53rem; }
+  .icon-btn { width: 24px; min-height: 28px; }
+  .brand-company { font-size: 0.67rem; }
+  .brand-sub { display: none; }
   .version-pill { font-size: 0.54rem; padding: 2px 3px; }
-  .chip-btn { min-height: 28px; padding: 2px 4px; font-size: 0.61rem; gap: 2px; }
+  .chip-btn { min-height: 28px; padding: 2px 4px; font-size: 0.6rem; gap: 2px; }
   .step-pill { font-size: 0.57rem; }
 }
 
-/* 320px 極小幅 調整（360〜412pxでは部署名も省略ゼロで全表示） */
+/* 320px 極小幅 調整 */
 @media (max-width: 350px) {
-  .brand-sub { display: none; }
+  .version-pill { display: none; }
   .mentor-bar { grid-template-columns: 40px minmax(0, 1fr); padding: 4px 5px; }
   .mentor-portrait, .hikichi-svg { width: 40px; height: 40px; }
   .mentor-speech { font-size: 0.64rem; }
