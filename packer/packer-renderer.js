@@ -1,9 +1,12 @@
-// ゲーム③「作業ゲーム」SVGキャラクター・アイコン・HUDミニレーダー・2Dフォールバック描画（OS絵文字ゼロ）
+// ゲーム③「作業ゲーム」SVGキャラクター・アイコン・ミニGTA風スクエアレーダー・距離ソナー・昼間2Dフォールバック（OS絵文字ゼロ）
 import {
   APARTMENT_BAY,
   APARTMENT_ROOM,
   DUMP_PIT,
   PACKER_WORLD_BOUNDS,
+  TOWN_BLOCKS,
+  TOWN_ROADS,
+  TRAFFIC_INTERSECTIONS,
   TRUCK_SCALE
 } from './packer-config.js';
 import { PACKER_ITEM_TYPES, PACKER_LOCATIONS } from './packer-data.js';
@@ -11,7 +14,6 @@ import {
   evaluatePitAlignment,
   getCarriedItem,
   getSuspensionSagRatio,
-  getTruckRearPos,
   getWeightFeelHint
 } from './packer-engine.js';
 
@@ -32,14 +34,13 @@ export function packerIconSvg(name, size = 15) {
       return `<svg ${s}><path d="M3 16l6-9h9l-4 9Z"/><path d="M14 19h7M17 15v6"/></svg>`;
     case 'scale':
       return `<svg ${s}><rect x="3" y="15" width="18" height="5" rx="1"/><path d="M12 15V7M8 9l4-2 4 2"/><circle cx="12" cy="11" r="2"/></svg>`;
-    case 'warn':
-      return `<svg ${s}><path d="M10.3 3.9L1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.5" r="0.8" fill="currentColor"/></svg>`;
+    case 'horn':
+      return `<svg ${s}><path d="M3 14v-4l11-4v12Z"/><path d="M14 10h3a2 2 0 0 1 0 4h-3"/><path d="M20 9a5 5 0 0 1 0 6"/></svg>`;
     default:
       return `<svg ${s}><circle cx="12" cy="12" r="9"/></svg>`;
   }
 }
 
-// 主人公：福祉事務所ケースワーカー「サトウ」（市役所ネイビーベスト＋白シャツ＋ネームプレート＋軍手）
 export function renderCaseworkerSvg(mood = 'neutral') {
   const brow =
     mood === 'warn'
@@ -94,10 +95,10 @@ function drawBadge(ctx, x, y, text, borderColor, textColor, alignRight = false) 
   const bw = tw + 14;
   const bx = alignRight ? x - bw : x;
   drawRoundedRect(ctx, bx, y, bw, 22, 5);
-  ctx.fillStyle = 'rgba(9, 15, 23, 0.86)';
+  ctx.fillStyle = 'rgba(10, 18, 28, 0.88)';
   ctx.fill();
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.fillStyle = textColor;
   ctx.textAlign = 'left';
@@ -105,7 +106,7 @@ function drawBadge(ctx, x, y, text, borderColor, textColor, alignRight = false) 
   ctx.fillText(text, bx + 7, y + 11.5);
 }
 
-// 3D画面オーバーレイ HUD（速度・状態バッジ・アナログ積載感触・右下3施設ミニレーダー）
+// 3D画面オーバーレイ HUD（ミニGTA風スクエアレーダー・ピット接近ソナー・アナログサス沈みバー）
 // ※正確な現在積載kgは絶対に描画しない
 export function drawPackerHud(canvas, session, feedback, nowMs) {
   const ctx = canvas.getContext('2d');
@@ -125,26 +126,26 @@ export function drawPackerHud(canvas, session, feedback, nowMs) {
   const leftText =
     session.controlMode === 'truck'
       ? `${session.truck.reversing ? 'REV' : 'DRIVE'} ${kmh} km/h`
-      : `ON FOOT (徒歩)`;
+      : 'ON FOOT (徒歩)';
   drawBadge(
     ctx,
     8,
     8,
     leftText,
-    session.truck.reversing ? 'rgba(245, 158, 11, 0.7)' : 'rgba(56, 189, 248, 0.55)',
-    session.truck.reversing ? '#fbbf24' : '#7dd3fc'
+    session.truck.reversing ? 'rgba(245, 158, 11, 0.85)' : 'rgba(56, 189, 248, 0.72)',
+    session.truck.reversing ? '#fde68a' : '#e0f2fe'
   );
 
-  // 右上：フェーズ別状況ガイド（正確なkgは非表示）
+  // 右上：目的地＆状態バッジ（正確なkgは非表示）
   let rightText = '';
-  let rightBorder = 'rgba(250, 204, 21, 0.65)';
-  let rightColor = '#fde047';
+  let rightBorder = 'rgba(250, 204, 21, 0.8)';
+  let rightColor = '#fef08a';
   if (session.phaseIndex === 0) {
     const dist = Math.hypot(session.truck.x - APARTMENT_BAY.cx, session.truck.z - APARTMENT_BAY.cz);
     rightText = session.truck.inAptBay ? 'アパート枠 OK (降車可)' : `アパートまで ${dist.toFixed(0)}m`;
     if (session.truck.inAptBay) {
-      rightBorder = 'rgba(34, 197, 94, 0.7)';
-      rightColor = '#4ade80';
+      rightBorder = 'rgba(34, 197, 94, 0.85)';
+      rightColor = '#86efac';
     }
   } else if (session.phaseIndex === 1) {
     const carried = getCarriedItem(session);
@@ -153,53 +154,103 @@ export function drawPackerHud(canvas, session, feedback, nowMs) {
       ? `運搬中: ${carried.shortName}(${carried.rangeLabel})`
       : `積込 ${session.cargo.loadedCount}個 / ${feel.level === 'critical' ? 'サス限界!' : feel.level === 'heavy' ? '車高沈下' : feel.level === 'quota_ok' ? 'ズッシリ' : '積込中'}`;
     if (feel.level === 'critical') {
-      rightBorder = 'rgba(239, 68, 68, 0.8)';
-      rightColor = '#fca5a5';
+      rightBorder = 'rgba(239, 68, 68, 0.9)';
+      rightColor = '#fecaca';
     } else if (feel.level === 'quota_ok' || feel.level === 'heavy') {
-      rightBorder = 'rgba(34, 197, 94, 0.7)';
-      rightColor = '#4ade80';
+      rightBorder = 'rgba(34, 197, 94, 0.85)';
+      rightColor = '#86efac';
     }
   } else if (session.phaseIndex === 2) {
-    const dist = Math.max(0, 24 - session.truck.x);
+    const dist = Math.hypot(session.truck.x - 33.0, session.truck.z - 21.0);
     rightText = `エコクリーン松江まで ${dist.toFixed(0)}m`;
   } else if (session.phaseIndex === 3) {
     const pit = evaluatePitAlignment(session);
     if (pit.readyToDump) {
       rightText = 'ピット適正位置 OK!';
-      rightBorder = 'rgba(34, 197, 94, 0.8)';
-      rightColor = '#4ade80';
+      rightBorder = 'rgba(34, 197, 94, 0.9)';
+      rightColor = '#86efac';
     } else if (pit.unsafeIfDumped) {
       rightText = '危険: 車体角度ズレ!';
-      rightBorder = 'rgba(239, 68, 68, 0.85)';
-      rightColor = '#fca5a5';
+      rightBorder = 'rgba(239, 68, 68, 0.92)';
+      rightColor = '#fecaca';
     } else {
-      rightText = `バックで北ピットへ (${pit.distToSweetSpot.toFixed(1)}m)`;
+      rightText = `北ピット縁まで ${pit.distToBrink.toFixed(1)}m`;
     }
   } else if (session.phaseIndex === 4) {
     rightText = session.truck.onScale ? '計量台 OK (重量申告)' : '南の銀色計量台へ移動';
     if (session.truck.onScale) {
-      rightBorder = 'rgba(34, 197, 94, 0.8)';
-      rightColor = '#4ade80';
+      rightBorder = 'rgba(34, 197, 94, 0.9)';
+      rightColor = '#86efac';
     }
   }
   drawBadge(ctx, w - 8, 8, rightText, rightBorder, rightColor, true);
 
-  // 左下：サスペンション沈み込みバー（アナログ感覚ゲージ・数値非表示）
-  if (session.phaseIndex >= 1 && session.phaseIndex <= 3 && !session.cargo.dumped) {
+  // 左下：工程4はピット接近アナログソナー、工程1〜3はサスペンション体感バー
+  if (session.phaseIndex === 3 && !session.gameOver && !session.cargo.dumped) {
+    const pit = evaluatePitAlignment(session);
+    const bx = 8;
+    const by = h - 46;
+    const bw = 138;
+    const bh = 38;
+    const blinkOn = Math.sin(nowMs * 0.018) > 0;
+    const zoneColor =
+      pit.sonarZone === 'danger'
+        ? blinkOn ? '#ef4444' : '#7f1d1d'
+        : pit.sonarZone === 'best'
+          ? '#a3e635'
+          : pit.sonarZone === 'approach'
+            ? '#22c55e'
+            : '#38bdf8';
+    const zoneLabel =
+      pit.sonarZone === 'danger'
+        ? pit.unsafeIfDumped ? '危険:斜め姿勢!' : '危険ギリギリ!停止'
+        : pit.sonarZone === 'best'
+          ? 'ベスト位置!投入OK'
+          : pit.sonarZone === 'approach'
+            ? '接近中 (ゆっくり)'
+            : '遠 (バックで接近)';
+
+    drawRoundedRect(ctx, bx, by, bw, bh, 6);
+    ctx.fillStyle = 'rgba(10, 18, 28, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = zoneColor;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`後部ソナー ${pit.distToBrink.toFixed(1)}m`, bx + 6, by + 4);
+
+    // 4段階ソナーセグメント
+    const closeness = Math.max(0, Math.min(1, 1 - pit.distToBrink / 6.5));
+    const bars = 6;
+    const segW = (bw - 12 - (bars - 1) * 3) / bars;
+    for (let i = 0; i < bars; i++) {
+      const lit = closeness >= (i + 0.3) / bars;
+      ctx.fillStyle = lit ? zoneColor : '#1e293b';
+      ctx.fillRect(bx + 6 + i * (segW + 3), by + 17, segW, 7);
+    }
+
+    ctx.font = '700 8.5px sans-serif';
+    ctx.fillStyle = zoneColor;
+    ctx.fillText(zoneLabel, bx + 6, by + 26);
+  } else if (session.phaseIndex >= 1 && session.phaseIndex <= 3 && !session.cargo.dumped) {
     const sag = Math.min(1, getSuspensionSagRatio(session.cargo.loadedWeightKg));
     const bx = 8;
     const by = h - 38;
-    const bw = 112;
+    const bw = 116;
     const bh = 30;
     drawRoundedRect(ctx, bx, by, bw, bh, 6);
-    ctx.fillStyle = 'rgba(9, 15, 23, 0.82)';
+    ctx.fillStyle = 'rgba(10, 18, 28, 0.86)';
     ctx.fill();
-    ctx.strokeStyle = sag >= 0.9 ? 'rgba(239, 68, 68, 0.7)' : 'rgba(100, 145, 185, 0.4)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = sag >= 0.9 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(125, 211, 252, 0.5)';
+    ctx.lineWidth = 1.1;
     ctx.stroke();
 
     ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#cbd5e1';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('サス沈み(体感)', bx + 6, by + 4);
@@ -210,77 +261,83 @@ export function drawPackerHud(canvas, session, feedback, nowMs) {
     ctx.fillRect(bx + 6, by + 17, (bw - 12) * sag, 7);
   }
 
-  // 右下：3施設シームレスミニレーダー（市役所・不在アパート・エコクリーン松江）
-  const mw = Math.min(138, w * 0.36);
-  const mh = 54;
-  const mx = w - mw - 8;
-  const my = h - mh - 8;
-  drawRoundedRect(ctx, mx, my, mw, mh, 7);
-  ctx.fillStyle = 'rgba(8, 14, 22, 0.86)';
+  // 右下：ミニGTA風 松江市街地スクエアレーダー（道路網・運河・2橋・3施設・一般車・自車矢印・目的地パルス）
+  const rSize = Math.min(92, Math.max(70, Math.round(Math.min(w, h) * 0.25)));
+  const rx = w - rSize - 8;
+  const ry = h - rSize - 8;
+  drawRoundedRect(ctx, rx, ry, rSize, rSize, 8);
+  ctx.fillStyle = 'rgba(12, 22, 34, 0.9)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.62)';
+  ctx.lineWidth = 1.3;
   ctx.stroke();
 
   const mapX = wx =>
-    mx + 5 + ((wx - PACKER_WORLD_BOUNDS.minX) / (PACKER_WORLD_BOUNDS.maxX - PACKER_WORLD_BOUNDS.minX)) * (mw - 10);
+    rx + 5 + ((wx - PACKER_WORLD_BOUNDS.minX) / (PACKER_WORLD_BOUNDS.maxX - PACKER_WORLD_BOUNDS.minX)) * (rSize - 10);
   const mapY = wz =>
-    my + 5 + ((wz - PACKER_WORLD_BOUNDS.minZ) / (PACKER_WORLD_BOUNDS.maxZ - PACKER_WORLD_BOUNDS.minZ)) * (mh - 10);
+    ry + 5 + ((wz - PACKER_WORLD_BOUNDS.minZ) / (PACKER_WORLD_BOUNDS.maxZ - PACKER_WORLD_BOUNDS.minZ)) * (rSize - 10);
 
-  // 東西道路ライン
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
-  ctx.fillRect(mx + 5, mapY(1.2), mw - 10, mapY(9.0) - mapY(1.2));
+  // 堀川風運河（水色帯）
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.45)';
+  ctx.fillRect(rx + 4, mapY(TOWN_ROADS.canalMinZ), rSize - 8, mapY(TOWN_ROADS.canalMaxZ) - mapY(TOWN_ROADS.canalMinZ));
 
-  // 西：市役所
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-  ctx.fillRect(mapX(-34), mapY(-13), mapX(-20.5) - mapX(-34), mapY(-5.2) - mapY(-13));
+  // 4本の道路網＋2つの橋＋エコクリーンヤード
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.48)';
+  ctx.fillRect(mapX(-38), mapY(16), mapX(24) - mapX(-38), mapY(26) - mapY(16)); // 南大通り
+  ctx.fillRect(mapX(-19), mapY(-26), mapX(-9) - mapX(-19), mapY(26) - mapY(-26)); // 西通り＆西橋
+  ctx.fillRect(mapX(-19), mapY(-26), mapX(23) - mapX(-19), mapY(-16) - mapY(-26)); // 北住宅街通り
+  ctx.fillRect(mapX(13), mapY(-26), mapX(23) - mapX(13), mapY(26) - mapY(-26)); // 東通り＆東橋
+  ctx.fillRect(mapX(23), mapY(11.5), mapX(42) - mapX(23), mapY(32) - mapY(11.5)); // 清掃工場ヤード
 
-  // 中央：不在アパート室内＆駐車枠
-  ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+  // 3施設アイコン（市役所=青 / アパート=橙 / 工場ピット=赤＆計量台=緑）
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(mapX(-39), mapY(7), mapX(-23) - mapX(-39), mapY(15) - mapY(7));
+  ctx.fillStyle = '#f59e0b';
   ctx.fillRect(mapX(APARTMENT_ROOM.minX), mapY(APARTMENT_ROOM.minZ), mapX(APARTMENT_ROOM.maxX) - mapX(APARTMENT_ROOM.minX), mapY(APARTMENT_ROOM.maxZ) - mapY(APARTMENT_ROOM.minZ));
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(
-    mapX(APARTMENT_BAY.cx - APARTMENT_BAY.halfW),
-    mapY(APARTMENT_BAY.cz - APARTMENT_BAY.halfL),
-    mapX(APARTMENT_BAY.cx + APARTMENT_BAY.halfW) - mapX(APARTMENT_BAY.cx - APARTMENT_BAY.halfW),
-    mapY(APARTMENT_BAY.cz + APARTMENT_BAY.halfL) - mapY(APARTMENT_BAY.cz - APARTMENT_BAY.halfL)
-  );
-
-  // 東：エコクリーン松江ピット（赤枠）＆計量台（緑枠）
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.65)';
+  ctx.fillStyle = '#ef4444';
   ctx.fillRect(mapX(DUMP_PIT.minX), mapY(DUMP_PIT.minZ), mapX(DUMP_PIT.maxX) - mapX(DUMP_PIT.minX), mapY(DUMP_PIT.maxZ) - mapY(DUMP_PIT.minZ));
-  ctx.strokeStyle = '#22c55e';
-  ctx.strokeRect(
-    mapX(TRUCK_SCALE.cx - TRUCK_SCALE.halfW),
-    mapY(TRUCK_SCALE.cz - TRUCK_SCALE.halfL),
-    mapX(TRUCK_SCALE.cx + TRUCK_SCALE.halfW) - mapX(TRUCK_SCALE.cx - TRUCK_SCALE.halfW),
-    mapY(TRUCK_SCALE.cz + TRUCK_SCALE.halfL) - mapY(TRUCK_SCALE.cz - TRUCK_SCALE.halfL)
-  );
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(mapX(TRUCK_SCALE.cx - 3.2), mapY(TRUCK_SCALE.cz - 2.4), mapX(TRUCK_SCALE.cx + 3.2) - mapX(TRUCK_SCALE.cx - 3.2), mapY(TRUCK_SCALE.cz + 2.4) - mapY(TRUCK_SCALE.cz - 2.4));
 
-  // 施設略称ラベル
-  ctx.font = '700 8px sans-serif';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText('市役所', mapX(-27), my + 3);
-  ctx.fillText('アパート', mapX(0), my + 3);
-  ctx.fillText('工場', mapX(24), my + 3);
+  // 現在の目的地パルスリング
+  const dest =
+    session.phaseIndex <= 1
+      ? { x: APARTMENT_BAY.cx, z: APARTMENT_BAY.cz, color: '#facc15' }
+      : session.phaseIndex <= 3
+        ? { x: DUMP_PIT.guideZoneCx, z: DUMP_PIT.guideZoneCz, color: '#ef4444' }
+        : { x: TRUCK_SCALE.cx, z: TRUCK_SCALE.cz, color: '#22c55e' };
+  const pulseR = 3.5 + 2.2 * (0.5 + 0.5 * Math.sin(nowMs * 0.008));
+  ctx.beginPath();
+  ctx.arc(mapX(dest.x), mapY(dest.z), pulseR, 0, Math.PI * 2);
+  ctx.strokeStyle = dest.color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-  // パッカー車ドット
+  // パトロール一般車（小さな白ドット）
+  ctx.fillStyle = '#e2e8f0';
+  for (const npc of session.traffic.npcs) {
+    ctx.beginPath();
+    ctx.arc(mapX(npc.x), mapY(npc.z), 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 自車位置＆向き矢印
   ctx.save();
   ctx.translate(mapX(session.truck.x), mapY(session.truck.z));
   ctx.rotate(session.truck.heading);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(-4, -2.2, 8, 4.4);
-  ctx.fillStyle = '#e0f2fe';
-  ctx.fillRect(1.5, -2, 2.5, 4);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(5.2, 0);
+  ctx.lineTo(-3.6, -3.0);
+  ctx.lineTo(-2.2, 0);
+  ctx.lineTo(-3.6, 3.0);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
-  // 徒歩ケースワーカードット
   if (session.controlMode === 'foot') {
     ctx.beginPath();
-    ctx.arc(mapX(session.player.x), mapY(session.player.z), 2.8, 0, Math.PI * 2);
+    ctx.arc(mapX(session.player.x), mapY(session.player.z), 2.6, 0, Math.PI * 2);
     ctx.fillStyle = '#38bdf8';
     ctx.fill();
   }
@@ -294,30 +351,22 @@ export function drawPackerHud(canvas, session, feedback, nowMs) {
     const tw = ctx.measureText(feedback.label).width;
     const bw = Math.min(w - 16, tw + 22);
     const bx = (w - bw) / 2;
-    const by = 38;
+    const by = 36;
     drawRoundedRect(ctx, bx, by, bw, 28, 7);
-    ctx.fillStyle = feedback.tone === 'danger' ? 'rgba(127, 29, 29, 0.94)' : 'rgba(15, 23, 42, 0.92)';
+    ctx.fillStyle = feedback.tone === 'danger' ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = feedback.tone === 'danger' ? '#ef4444' : '#38bdf8';
+    ctx.strokeStyle = feedback.tone === 'danger' ? '#fca5a5' : '#38bdf8';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(feedback.label, w / 2, by + 14.5, bw - 12);
     ctx.restore();
   }
-
-  // 点滅矢印インジケータ（ピット縁接近警告）
-  if (session.phaseIndex === 3 && !session.gameOver && !session.cargo.dumped) {
-    const pit = evaluatePitAlignment(session);
-    if (pit.unsafeIfDumped && Math.sin(nowMs * 0.015) > 0) {
-      drawBadge(ctx, w / 2 - 78, h - 38, '角度ズレ！斜め排出は転落危険', '#ef4444', '#fecaca');
-    }
-  }
 }
 
-// WebGL不可・?mode=2d 向け 2Dトップダウン完全フォールバック描画
+// WebGL不可・?mode=2d 向け 昼間松江タウン2Dトップダウン完全フォールバック描画
 export function drawPacker2DFallback(canvas, session, feedback, nowMs) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -330,71 +379,80 @@ export function drawPacker2DFallback(canvas, session, feedback, nowMs) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // カメラ中心（追従）
   const focusX = session.controlMode === 'foot' ? session.player.x : session.truck.x;
   const focusZ = session.controlMode === 'foot' ? session.player.z : session.truck.z;
-  const scale = Math.min(w, h) / 22;
+  const scale = Math.min(w, h) / 28;
 
-  ctx.fillStyle = '#141c24';
+  // 明るい昼間の芝生ベース
+  ctx.fillStyle = '#7cb369';
   ctx.fillRect(0, 0, w, h);
 
   ctx.save();
   ctx.translate(w / 2 - focusX * scale, h / 2 - focusZ * scale);
 
-  // 東西道路
-  ctx.fillStyle = '#242e38';
-  ctx.fillRect(-36 * scale, 1.0 * scale, 72 * scale, 8.6 * scale);
-  ctx.strokeStyle = '#facc15';
-  ctx.setLineDash([8, 8]);
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-34 * scale, 5.2 * scale);
-  ctx.lineTo(34 * scale, 5.2 * scale);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // 堀川風運河
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(-44 * scale, TOWN_ROADS.canalMinZ * scale, 88 * scale, (TOWN_ROADS.canalMaxZ - TOWN_ROADS.canalMinZ) * scale);
 
-  // 市役所
-  ctx.fillStyle = '#1d3557';
-  ctx.fillRect(-34 * scale, -13.2 * scale, 13.5 * scale, 8 * scale);
-  ctx.fillStyle = '#e0f2fe';
-  ctx.font = '700 11px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(PACKER_LOCATIONS.cityHall.shortName, -27.2 * scale, -9 * scale);
+  // 道路網＆2橋＆清掃工場ヤード
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(-38 * scale, 16 * scale, 62 * scale, 10 * scale);
+  ctx.fillRect(-19 * scale, -26 * scale, 10 * scale, 52 * scale);
+  ctx.fillRect(-19 * scale, -26 * scale, 42 * scale, 10 * scale);
+  ctx.fillRect(13 * scale, -26 * scale, 10 * scale, 52 * scale);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(23 * scale, 11.5 * scale, 19.5 * scale, 22 * scale);
+
+  // 街ブロック建物
+  for (const b of TOWN_BLOCKS) {
+    ctx.fillStyle = b.kind === 'civic' ? '#1d4ed8' : b.kind === 'mart' ? '#0ea5e9' : '#d6c7b2';
+    ctx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
+  }
 
   // アパート室内＆駐車枠
-  ctx.fillStyle = '#33291e';
+  ctx.fillStyle = '#c8b496';
   ctx.fillRect(APARTMENT_ROOM.minX * scale, APARTMENT_ROOM.minZ * scale, (APARTMENT_ROOM.maxX - APARTMENT_ROOM.minX) * scale, (APARTMENT_ROOM.maxZ - APARTMENT_ROOM.minZ) * scale);
-  ctx.strokeStyle = '#d6b485';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(APARTMENT_ROOM.minX * scale, APARTMENT_ROOM.minZ * scale, (APARTMENT_ROOM.maxX - APARTMENT_ROOM.minX) * scale, (APARTMENT_ROOM.maxZ - APARTMENT_ROOM.minZ) * scale);
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 2;
   ctx.strokeRect((APARTMENT_BAY.cx - APARTMENT_BAY.halfW) * scale, (APARTMENT_BAY.cz - APARTMENT_BAY.halfL) * scale, APARTMENT_BAY.halfW * 2 * scale, APARTMENT_BAY.halfL * 2 * scale);
 
-  // 室内アイテム
+  // 室内アイテム（？？？は濃い茶の六角シルエット）
   for (const item of session.cargo.items) {
     if (item.state !== 'room') continue;
     const def = PACKER_ITEM_TYPES[item.type];
     ctx.fillStyle = `#${def.colorHex.toString(16).padStart(6, '0')}`;
+    if (item.isMystery) {
+      ctx.fillRect((item.x - 0.8) * scale, (item.z - 0.35) * scale, 1.6 * scale, 0.7 * scale);
+    } else {
+      ctx.beginPath();
+      ctx.arc(item.x * scale, item.z * scale, 0.55 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ピット＆計量台
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(DUMP_PIT.minX * scale, DUMP_PIT.minZ * scale, (DUMP_PIT.maxX - DUMP_PIT.minX) * scale, (DUMP_PIT.maxZ - DUMP_PIT.minZ) * scale);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect((TRUCK_SCALE.cx - TRUCK_SCALE.halfW) * scale, (TRUCK_SCALE.cz - TRUCK_SCALE.halfL) * scale, TRUCK_SCALE.halfW * 2 * scale, TRUCK_SCALE.halfL * 2 * scale);
+
+  // 交差点信号
+  for (const inter of TRAFFIC_INTERSECTIONS) {
+    ctx.fillStyle = session.traffic.lightPhase.startsWith('ew') ? '#22c55e' : '#ef4444';
     ctx.beginPath();
-    ctx.arc(item.x * scale, item.z * scale, 0.55 * scale, 0, Math.PI * 2);
+    ctx.arc((inter.x + 5.5) * scale, (inter.z - 5.5) * scale, 0.55 * scale, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // エコクリーン松江ピット＆計量台
-  ctx.fillStyle = '#09090b';
-  ctx.fillRect(DUMP_PIT.minX * scale, DUMP_PIT.minZ * scale, (DUMP_PIT.maxX - DUMP_PIT.minX) * scale, (DUMP_PIT.maxZ - DUMP_PIT.minZ) * scale);
-  ctx.strokeStyle = '#ef4444';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(DUMP_PIT.minX * scale, DUMP_PIT.minZ * scale, (DUMP_PIT.maxX - DUMP_PIT.minX) * scale, (DUMP_PIT.maxZ - DUMP_PIT.minZ) * scale);
-
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
-  ctx.fillRect(DUMP_PIT.safeMinX * scale, DUMP_PIT.brinkZ * scale, (DUMP_PIT.safeMaxX - DUMP_PIT.safeMinX) * scale, 3.0 * scale);
-
-  ctx.fillStyle = '#475569';
-  ctx.fillRect((TRUCK_SCALE.cx - TRUCK_SCALE.halfW) * scale, (TRUCK_SCALE.cz - TRUCK_SCALE.halfL) * scale, TRUCK_SCALE.halfW * 2 * scale, TRUCK_SCALE.halfL * 2 * scale);
-  ctx.strokeStyle = '#22c55e';
-  ctx.strokeRect((TRUCK_SCALE.cx - TRUCK_SCALE.halfW) * scale, (TRUCK_SCALE.cz - TRUCK_SCALE.halfL) * scale, TRUCK_SCALE.halfW * 2 * scale, TRUCK_SCALE.halfL * 2 * scale);
+  // 一般車
+  for (const npc of session.traffic.npcs) {
+    ctx.save();
+    ctx.translate(npc.x * scale, npc.z * scale);
+    ctx.rotate(npc.heading);
+    ctx.fillStyle = `#${npc.colorHex.toString(16).padStart(6, '0')}`;
+    ctx.fillRect(-1.5 * scale, -0.8 * scale, 3.0 * scale, 1.6 * scale);
+    ctx.restore();
+  }
 
   // パッカー車
   ctx.save();
@@ -402,21 +460,25 @@ export function drawPacker2DFallback(canvas, session, feedback, nowMs) {
   ctx.rotate(session.truck.heading);
   ctx.fillStyle = '#f59e0b';
   ctx.fillRect(-2.3 * scale, -1.1 * scale, 3.2 * scale, 2.2 * scale);
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0.9 * scale, -1.0 * scale, 1.5 * scale, 2.0 * scale);
   ctx.restore();
 
-  // 徒歩キャラ
   if (session.controlMode === 'foot') {
     ctx.beginPath();
     ctx.arc(session.player.x * scale, session.player.z * scale, 0.52 * scale, 0, Math.PI * 2);
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = '#1e3a5f';
     ctx.fill();
   }
+
+  // 施設名ラベル
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '700 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(PACKER_LOCATIONS.cityHall.shortName, -31.5 * scale, 10.5 * scale);
+  ctx.fillText(PACKER_LOCATIONS.apartment.shortName, 0, -36.5 * scale);
+  ctx.fillText(PACKER_LOCATIONS.plant.shortName, 33 * scale, 5.5 * scale);
   ctx.restore();
 
-  // 上からHUDをそのまま重ねる
-  const rear = getTruckRearPos(session.truck);
-  void rear;
   drawPackerHud(canvas, session, feedback, nowMs);
 }

@@ -1,5 +1,5 @@
-// アプリケーション定数・バージョン設定（v0.7.0）
-export const APP_VERSION = 'v0.7.0';
+// アプリケーション定数・バージョン設定（v0.8.0）
+export const APP_VERSION = 'v0.8.0';
 // v0.1.0〜v0.5.0 との localStorage 保存互換を維持
 export const STORAGE_KEY = 'matsue_precision_auto_machine_v010';
 export const DEFAULT_MUTED = true;

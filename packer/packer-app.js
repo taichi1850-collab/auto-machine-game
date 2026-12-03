@@ -1,6 +1,5 @@
-// ゲーム③「作業ゲーム」メインコントローラ（v0.7.0）
-// 市役所（福祉事務所）→ 不在アパート（100〜150kg片付け）→ エコクリーン松江（投入ピット＆±10kg計量）
-// マルチタッチ pointerId 管理・ワープ一切なし・iOS Safari 誤爆＆拡大防止
+// ゲーム③「作業ゲーム」メインコントローラ（v0.8.0）
+// 松江風・昼間箱庭タウン / 棺桶型謎荷物「？？？」 / 信号＆一般車 / 距離ソナー / クラクション / 高コントラストUI
 import {
   PACKER_APP_VERSION,
   PACKER_DEFAULT_MUTED,
@@ -22,7 +21,6 @@ import {
   getBayDialogueTransition,
   getCarriedItem,
   getFootProximity,
-  getSuspensionSagRatio,
   getWeightFeelHint,
   loadCarriedItemIntoPacker,
   pickupNearestItem,
@@ -30,7 +28,8 @@ import {
   stepPackerDriving,
   stepPackerWalk,
   submitWeightEstimate,
-  togglePackerBoard
+  togglePackerBoard,
+  triggerTruckHorn
 } from './packer-engine.js';
 import {
   drawPacker2DFallback,
@@ -49,10 +48,11 @@ function loadPackerStore() {
     return {
       mute: raw.mute === undefined ? PACKER_DEFAULT_MUTED : Boolean(raw.mute),
       bestRank: raw.bestRank || null,
-      clears: Number(raw.clears) || 0
+      clears: Number(raw.clears) || 0,
+      mysteryClears: Number(raw.mysteryClears) || 0
     };
   } catch {
-    return { mute: PACKER_DEFAULT_MUTED, bestRank: null, clears: 0 };
+    return { mute: PACKER_DEFAULT_MUTED, bestRank: null, clears: 0, mysteryClears: 0 };
   }
 }
 
@@ -69,16 +69,16 @@ let session = createPackerSession(Date.now() >>> 0);
 let rafId = 0;
 let lastFrameMs = 0;
 let lastRevBeepMs = 0;
-let feedback = null; // { age, label, tone }
+let lastSonarMs = 0;
+let feedback = null;
 let wasInAptBay = false;
 let wasPitReady = false;
 let wasOnScale = false;
-let cameraMode = 'chase'; // 'chase' | 'overhead'
+let cameraMode = 'chase';
 let renderedUiKey = '';
 let gameOverDelaySec = 0;
 let resultShown = false;
 
-// マルチタッチ pointerId 管理＋PCキーボード管理
 const activePointers = new Map();
 const activeKeys = new Set();
 
@@ -186,6 +186,18 @@ function wireCameraToggle(btn) {
   });
 }
 
+function wireHornButton(btn) {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const res = triggerTruckHorn(session);
+    if (res.ok) {
+      audio.horn();
+      showFeedback(res.yielded > 0 ? 'クラクション！前方の一般車が減速した' : 'ファーン！（警笛）', 'info');
+    }
+  });
+}
+
 function renderSplitDrivePadHtml() {
   const camLabel = cameraMode === 'overhead' ? '視点:上空' : '視点:追従';
   return `
@@ -195,7 +207,10 @@ function renderSplitDrivePadHtml() {
         <button type="button" class="hold-btn steer-btn" data-hold="right">右 →</button>
       </div>
       <div class="center-stack">
-        <button type="button" class="cam-btn" id="btnPackerCam">${camLabel}</button>
+        <div class="center-top-row">
+          <button type="button" class="cam-btn" id="btnPackerCam">${camLabel}</button>
+          <button type="button" class="horn-btn" id="btnPackerHorn" aria-label="警笛">${packerIconSvg('horn', 12)}<span>警笛</span></button>
+        </div>
         <button type="button" class="hold-btn" data-hold="brake">停止</button>
       </div>
       <div class="pedal-stack">
@@ -228,10 +243,10 @@ function syncLiveUi() {
       exitBtn.className = `primary-btn ${session.truck.inAptBay ? '' : 'cyan'}`;
       exitLbl.textContent = session.truck.inAptBay
         ? '降車して不在アパートの片付けへ'
-        : '中央アパート前の黄色枠へ停車してください';
+        : '北側住宅街・不在アパート前の黄色枠へ停車';
     }
     if (kpi) {
-      kpi.textContent = session.truck.inAptBay ? 'アパート枠 OK' : '道路走行中';
+      kpi.textContent = session.truck.inAptBay ? 'アパート枠 OK' : '市街地走行中';
       kpi.className = `kpi-chip ${session.truck.inAptBay ? 'ok' : ''}`;
     }
   } else if (session.phaseIndex === 1 && session.controlMode === 'foot') {
@@ -244,13 +259,14 @@ function syncLiveUi() {
     if (pickBtn && pickLbl) {
       if (carried) {
         pickBtn.disabled = !prox.nearTruckRear;
-        pickBtn.className = `action-btn ${prox.nearTruckRear ? 'green' : 'amber'}`;
+        pickBtn.className = `action-btn ${prox.nearTruckRear ? 'green' : carried.isMystery ? 'mystery' : 'amber'}`;
         pickLbl.textContent = prox.nearTruckRear
           ? `パッカー後部へ投入（${carried.shortName}）`
           : `後部へ運ぶ（あと ${prox.truckRearDist.toFixed(1)}m）`;
       } else if (prox.nearestItem) {
         pickBtn.disabled = !prox.canPickupItem;
-        pickBtn.className = `action-btn ${prox.canPickupItem ? 'amber' : 'cyan'}`;
+        const btnTone = prox.canPickupItem ? (prox.nearestItem.isMystery ? 'mystery' : 'amber') : 'cyan';
+        pickBtn.className = `action-btn ${btnTone}`;
         pickLbl.textContent = prox.canPickupItem
           ? `持ち上げる: ${prox.nearestItem.shortName}(${prox.nearestItem.rangeLabel})`
           : `室内家財へ近づく（あと ${prox.nearestItemDist.toFixed(1)}m）`;
@@ -261,9 +277,7 @@ function syncLiveUi() {
     }
 
     const dropBtn = $('btnDropItem');
-    if (dropBtn) {
-      dropBtn.disabled = !carried;
-    }
+    if (dropBtn) dropBtn.disabled = !carried;
 
     const depBtn = $('btnDepartPlant');
     const depLbl = $('departPlantLabel');
@@ -272,7 +286,7 @@ function syncLiveUi() {
       depBtn.disabled = Boolean(carried) || !nearTruck;
       depBtn.className = `primary-btn ${feel.level === 'critical' ? 'amber' : nearTruck && !carried ? '' : 'cyan'}`;
       depLbl.textContent = carried
-        ? '先に運搬中の家財をパッカーへ投入してください'
+        ? '先に運搬中の荷物をパッカーへ投入してください'
         : nearTruck
           ? `乗車してエコクリーン松江へ出発（積込 ${session.cargo.loadedCount}個）`
           : '出発するにはパッカー車のそばへ戻る';
@@ -283,7 +297,7 @@ function syncLiveUi() {
       kpi.className = `kpi-chip ${feel.level === 'critical' ? 'ng' : feel.level === 'quota_ok' || feel.level === 'heavy' ? 'ok' : ''}`;
     }
   } else if (session.phaseIndex === 2) {
-    const dist = Math.max(0, 24 - session.truck.x);
+    const dist = Math.hypot(session.truck.x - 33.0, session.truck.z - 21.0);
     if (kpi) {
       kpi.textContent = `工場まで ${dist.toFixed(0)}m`;
       kpi.className = 'kpi-chip';
@@ -305,8 +319,8 @@ function syncLiveUi() {
       }
     }
     if (kpi) {
-      kpi.textContent = pit.readyToDump ? 'ピット位置 OK' : pit.unsafeIfDumped ? '危険:角度ズレ' : `ピットまで ${pit.distToSweetSpot.toFixed(1)}m`;
-      kpi.className = `kpi-chip ${pit.readyToDump ? 'ok' : pit.unsafeIfDumped ? 'ng' : ''}`;
+      kpi.textContent = pit.readyToDump ? 'ソナー:ベストOK' : pit.unsafeIfDumped ? '危険:角度ズレ' : `縁まで ${pit.distToBrink.toFixed(1)}m`;
+      kpi.className = `kpi-chip ${pit.readyToDump ? 'ok' : pit.sonarZone === 'danger' ? 'ng' : ''}`;
     }
   } else if (session.phaseIndex === 4) {
     if (kpi) {
@@ -336,11 +350,12 @@ function renderPhaseUi(force = false) {
     controls.innerHTML = renderSplitDrivePadHtml();
     footer.innerHTML = `
       <button type="button" class="primary-btn cyan" id="btnExitPacker" disabled>
-        ${packerIconSvg('walk', 15)}<span id="exitPackerLabel">中央アパート前の黄色枠へ停車してください</span>
+        ${packerIconSvg('walk', 15)}<span id="exitPackerLabel">北側住宅街・不在アパート前の黄色枠へ停車</span>
       </button>
     `;
     bindMultiTouchHoldButtons(controls);
     wireCameraToggle($('btnPackerCam'));
+    wireHornButton($('btnPackerHorn'));
     $('btnExitPacker').addEventListener('click', () => {
       audio.unlock();
       const res = togglePackerBoard(session);
@@ -373,7 +388,7 @@ function renderPhaseUi(force = false) {
       <div style="display:grid;grid-template-columns:0.34fr 1fr;gap:5px">
         <button type="button" class="cam-btn" id="btnPackerCam" style="min-height:38px">${camLabel}</button>
         <button type="button" class="primary-btn cyan" id="btnDepartPlant" disabled>
-          ${packerIconSvg('truck', 15)}<span id="departPlantLabel">パッカー車のそばへ戻る</span>
+          ${packerIconSvg('truck', 15)}<span id="departPlantLabel">出発するにはパッカー車のそばへ戻る</span>
         </button>
       </div>
     `;
@@ -397,15 +412,20 @@ function renderPhaseUi(force = false) {
           showFeedback('パッカー車後部の投入口へ近づいてください', 'danger');
           return;
         }
-        audio.compactAndCreak(res.sagRatio);
-        if (res.feel.level === 'critical' || res.feel.level === 'heavy') {
+        audio.compactAndCreak(res.sagRatio, res.isMystery);
+        if (res.isMystery) {
+          setDialogue('phase2_loaded_mystery');
+          showFeedback('？？？をパッカー圧縮！サスが一気に沈んだ！', 'danger');
+        } else if (res.feel.level === 'critical' || res.feel.level === 'heavy') {
           setDialogue('phase2_loaded_heavy');
+          showFeedback(`パッカー圧縮完了（${res.feel.label}）`, 'info');
         } else if (res.feel.level === 'quota_ok') {
           setDialogue('phase2_loaded_mid');
+          showFeedback(`パッカー圧縮完了（${res.feel.label}）`, 'info');
         } else {
           setDialogue('phase2_loaded_light');
+          showFeedback(`パッカー圧縮完了（${res.feel.label}）`, 'info');
         }
-        showFeedback(`パッカー圧縮完了（${res.feel.label}）`, 'info');
         renderPhaseUi(true);
       } else {
         const res = pickupNearestItem(session);
@@ -414,9 +434,15 @@ function renderPhaseUi(force = false) {
           showFeedback('室内の家財へもっと近づいてください', 'danger');
           return;
         }
-        audio.pickup();
-        setDialogue('phase2_picked');
-        showFeedback(`${res.item.name}（${res.item.rangeLabel}）を持ち上げた`, 'info');
+        if (res.isMystery) {
+          audio.mysteryPickup();
+          setDialogue('phase2_picked_mystery');
+          showFeedback('？？？を持ち上げた（尋常じゃなく重い…！）', 'danger');
+        } else {
+          audio.pickup();
+          setDialogue('phase2_picked');
+          showFeedback(`${res.item.name}（${res.item.rangeLabel}）を持ち上げた`, 'info');
+        }
         renderPhaseUi(true);
       }
     });
@@ -451,11 +477,12 @@ function renderPhaseUi(force = false) {
     controls.innerHTML = renderSplitDrivePadHtml();
     footer.innerHTML = `
       <button type="button" class="primary-btn cyan" disabled>
-        ${packerIconSvg('truck', 15)}<span>道路を東へ走り、エコクリーン松江へ入場してください</span>
+        ${packerIconSvg('truck', 15)}<span>東の橋を渡り南東のエコクリーン松江へ入場</span>
       </button>
     `;
     bindMultiTouchHoldButtons(controls);
     wireCameraToggle($('btnPackerCam'));
+    wireHornButton($('btnPackerHorn'));
   } else if (session.phaseIndex === 3) {
     controls.innerHTML = renderSplitDrivePadHtml();
     footer.innerHTML = `
@@ -465,6 +492,7 @@ function renderPhaseUi(force = false) {
     `;
     bindMultiTouchHoldButtons(controls);
     wireCameraToggle($('btnPackerCam'));
+    wireHornButton($('btnPackerHorn'));
 
     $('btnPitDump').addEventListener('click', () => {
       audio.unlock();
@@ -489,7 +517,7 @@ function renderPhaseUi(force = false) {
       }
       audio.dumpHydraulics();
       setDialogue('phase4_dump_done');
-      showFeedback('ピットへ安全に排出完了！南側の計量台へ！', 'info');
+      showFeedback('ピットへ安全に排出完了！南側の銀色計量台へ！', 'info');
       renderPhaseUi(true);
     });
   } else if (session.phaseIndex === 4) {
@@ -539,8 +567,9 @@ function renderPhaseUi(force = false) {
         const res = submitWeightEstimate(session);
         if (res.ok && res.result) {
           audio.scaleResult(true);
-          setDialogue('clear_success');
+          setDialogue(res.result.mysteryLoaded ? 'clear_mystery_success' : 'clear_success');
           store.clears += 1;
+          if (res.result.mysteryLoaded) store.mysteryClears += 1;
           const rankOrder = { S: 3, A: 2, B: 1 };
           if (!store.bestRank || (rankOrder[res.result.rank] || 0) > (rankOrder[store.bestRank] || 0)) {
             store.bestRank = res.result.rank;
@@ -562,6 +591,7 @@ function renderPhaseUi(force = false) {
       `;
       bindMultiTouchHoldButtons(controls);
       wireCameraToggle($('btnPackerCam'));
+      wireHornButton($('btnPackerHorn'));
     }
   }
 
@@ -588,15 +618,19 @@ function openOutcomeScreen() {
     card.innerHTML = `
       <div class="result-banner">
         <div>
-          <span style="font-size:0.65rem;color:#fca5a5;font-weight:700">GAME OVER</span>
+          <span style="font-size:0.63rem;color:#fca5a5;font-weight:700">GAME OVER</span>
           <h2 class="result-title">${go.title}</h2>
         </div>
         <span class="result-rank">OUT</span>
       </div>
       <p class="result-detail">${go.detail}</p>
+      <div class="breakdown-box">
+        <small>積んだ荷物の種明かし内訳</small>
+        <p>${go.breakdownText || 'なし'}</p>
+      </div>
       <div class="stat-grid">
         <div class="stat-tile"><small>実測総重量（種明かし）</small><strong style="color:#fbbf24">${go.actualWeightKg} kg</strong></div>
-        <div class="stat-tile"><small>積込個数</small><strong>${session.cargo.loadedCount} 個</strong></div>
+        <div class="stat-tile"><small>積込個数 / 交通接触</small><strong>${session.cargo.loadedCount} 個 / ${go.npcCollisions || 0} 回</strong></div>
         <div class="stat-tile"><small>予想申告重量</small><strong>${go.guessKg !== undefined ? `${go.guessKg} kg` : '未到達'}</strong></div>
         <div class="stat-tile"><small>計量誤差（許容±10kg）</small><strong style="color:#fca5a5">${diffText}</strong></div>
       </div>
@@ -608,21 +642,31 @@ function openOutcomeScreen() {
   } else if (session.result) {
     const r = session.result;
     const sign = r.diffKg > 0 ? `+${r.diffKg}` : `${r.diffKg}`;
+    const specialHtml = r.specialTitle
+      ? `<div class="special-title-box">
+          <span class="special-title-badge">特別称号：${r.specialTitle}</span>
+          <p>${r.specialComment}</p>
+        </div>`
+      : '';
     card.className = 'result-card';
     card.innerHTML = `
       <div class="result-banner">
         <div>
-          <span style="font-size:0.65rem;color:#86efac;font-weight:700">${PACKER_LOCATIONS.plant.name} 計量合格</span>
+          <span style="font-size:0.63rem;color:#86efac;font-weight:700">${PACKER_LOCATIONS.plant.name} 計量合格</span>
           <h2 class="result-title">${r.title}</h2>
         </div>
         <span class="result-rank">RANK ${r.rank}</span>
       </div>
-      <p class="result-detail">不在アパートの片付け・100〜150kg安全積込・投入ピットバック排出・トラックスケール計量報告（±10kg以内）を完遂しました！</p>
+      ${specialHtml}
+      <div class="breakdown-box">
+        <small>積んだ荷物の種明かし内訳</small>
+        <p>${r.breakdownText}</p>
+      </div>
       <div class="stat-grid">
-        <div class="stat-tile"><small>実測総重量（トラックスケール）</small><strong style="color:#4ade80">${r.actualWeightKg} kg</strong></div>
-        <div class="stat-tile"><small>あなたの予想重量</small><strong>${r.guessKg} kg</strong></div>
-        <div class="stat-tile"><small>計量誤差（±10kg合格）</small><strong style="color:#38bdf8">${sign} kg</strong></div>
+        <div class="stat-tile"><small>実測総重量（計量台）</small><strong style="color:#4ade80">${r.actualWeightKg} kg</strong></div>
+        <div class="stat-tile"><small>あなたの予想 / 誤差</small><strong style="color:#38bdf8">${r.guessKg} kg (${sign}kg)</strong></div>
         <div class="stat-tile"><small>回収家財数 / 業務時間</small><strong>${r.loadedCount} 個 / ${r.elapsedSec}秒</strong></div>
+        <div class="stat-tile"><small>安全運転（一般車接触）</small><strong style="color:${r.npcCollisions === 0 ? '#4ade80' : '#fbbf24'}">${r.npcCollisions === 0 ? '無事故 0回' : `${r.npcCollisions} 回`}</strong></div>
       </div>
       <div class="grid-2">
         <button type="button" class="primary-btn" id="btnPackerRetry">もう一度作業する</button>
@@ -661,7 +705,6 @@ function mainLoop(now) {
     feedback.age = Math.min(1, feedback.age + dtSec * 0.72);
   }
 
-  // 排出・転落アニメの継続更新
   if (session.truck.dumpAnim > 0 && session.cargo.dumped) {
     session.truck.dumpAnim = Math.max(0, session.truck.dumpAnim - dtSec * 0.55);
   }
@@ -688,6 +731,21 @@ function mainLoop(now) {
         if (session.truck.reversing && now - lastRevBeepMs > 560) {
           lastRevBeepMs = now;
           audio.reverseBeep();
+        }
+
+        // 工程4のバック接近距離ソナー音（距離に応じて間隔が速まる）
+        if (session.phaseIndex === 3 && res.pit && res.pit.sonarZone !== 'far') {
+          const sonarInterval = res.pit.sonarZone === 'danger' ? 190 : res.pit.sonarZone === 'best' ? 320 : 520;
+          if (now - lastSonarMs > sonarInterval) {
+            lastSonarMs = now;
+            audio.sonarBeep(res.pit.sonarZone);
+          }
+        }
+
+        if (res.npcBumped) {
+          audio.npcBump();
+          setDialogue('traffic_bump');
+          showFeedback('ヒヤリハット！一般車と接触！安全運転で！', 'danger');
         }
 
         if (res.event === 'pit_fall_overrun') {
@@ -761,6 +819,11 @@ function bindKeyboard() {
   };
   window.addEventListener('keydown', ev => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(ev.key)) ev.preventDefault();
+    if (ev.key.toLowerCase() === 'h' && !ev.repeat) {
+      const btn = $('btnPackerHorn');
+      if (btn) btn.click();
+      return;
+    }
     mapKey(ev.key, true);
   });
   window.addEventListener('keyup', ev => mapKey(ev.key, false));
@@ -811,7 +874,11 @@ function initPackerGame() {
     player: { x: session.player.x, z: session.player.z },
     carrying: Boolean(session.cargo.carryingItemId),
     loadedCount: session.cargo.loadedCount,
-    roomItems: session.cargo.items.filter(i => i.state === 'room').map(i => ({ id: i.id, x: i.x, z: i.z })),
+    mysteryLoaded: session.cargo.mysteryLoaded,
+    npcCollisions: session.incidents.npcCollisions,
+    roomItems: session.cargo.items
+      .filter(i => i.state === 'room')
+      .map(i => ({ id: i.id, x: i.x, z: i.z, isMystery: i.isMystery })),
     ended: Boolean(session.gameOver || session.result)
   });
   setDialogue('phase1_start');

@@ -77,8 +77,8 @@ function walkManuallyTo(s, tx, tz, stopDist = 0.8) {
   return Math.hypot(tx - s.player.x, tz - s.player.z) <= stopDist + 0.5;
 }
 
-test('v0.7.0 Game 2 metadata, no warp helper export, fictional company, NO 係長, and default mute', () => {
-  assert.equal(WASTE_APP_VERSION, 'v0.7.0');
+test('v0.8.0 Game 2 metadata, no warp helper export, fictional company, NO 係長, and default mute', () => {
+  assert.equal(WASTE_APP_VERSION, 'v0.8.0');
   assert.equal(WASTE_DEFAULT_MUTED, true);
   assert.equal('autoParkTruckForAssist' in wasteEngine, false, 'Warp assist must be completely removed');
   assert.equal(WASTE_COMPANY.name, '三晃エコ環境株式会社');
