@@ -1,5 +1,5 @@
-// ゲーム②「メッキ廃液回収シミュレーター」定数・箱庭3Dワールド座標設定（v0.6.1）
-export const WASTE_APP_VERSION = 'v0.6.1';
+// ゲーム②「メッキ廃液回収シミュレーター」定数・箱庭3Dワールド座標設定（v0.7.0）
+export const WASTE_APP_VERSION = 'v0.7.0';
 export const WASTE_STORAGE_KEY = 'sanko_eco_waste_v060';
 export const WASTE_DEFAULT_MUTED = true;
 

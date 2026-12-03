@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1017">
+  <title>作業ゲーム | 市役所福祉 × エコクリーン松江</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a1017' stroke='%23f59e0b' stroke-width='2'/%3E%3Crect x='4' y='10' width='14' height='11' rx='2' fill='none' stroke='%23f59e0b' stroke-width='2'/%3E%3Cpath d='M18 12h7l3 4v5H18Z' fill='none' stroke='%2338bdf8' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./packer/packer.css">
+</head>
+<body>
+  <div id="packerApp" class="packer-shell" data-screen="work">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a id="btnBackPortal" class="portal-link" href="./index.html" aria-label="ポータルへ戻る">ポータル</a>
+        <span class="brand-company" id="packerBrandOrg">松江市役所 福祉</span>
+        <span class="brand-sub" id="packerBrandSub">作業ゲーム</span>
+      </div>
+      <div class="topbar-actions">
+        <span class="version-pill" id="packerVersionPill">v0.7.0</span>
+        <button id="btnPackerMute" class="chip-btn" type="button" aria-pressed="true" data-muted="true">消音中</button>
+      </div>
+    </header>
+
+    <section class="dialogue-bar" id="packerDialogueBar" data-mood="neutral" aria-live="polite">
+      <div class="char-portrait" id="packerPortrait"></div>
+      <div class="dialogue-body">
+        <div class="dialogue-head">
+          <strong id="packerCharName">サトウ</strong>
+          <span class="char-role" id="packerCharRole">福祉ケースワーカー</span>
+        </div>
+        <p class="dialogue-text" id="packerSpeech"></p>
+      </div>
+    </section>
+
+    <nav class="phase-rail" id="packerPhaseRail" aria-label="作業工程"></nav>
+
+    <main id="screenPackerWork" class="packer-work">
+      <div class="phase-head">
+        <strong id="packerPhaseTitle">工程1：市役所から不在アパートへ運転</strong>
+        <span class="kpi-chip" id="packerPhaseKpi">市役所 発</span>
+      </div>
+      <div class="packer-canvas-frame" id="packerCanvasFrame">
+        <canvas id="packerCanvas" aria-label="作業ゲーム 3D箱庭ビュー"></canvas>
+      </div>
+      <div class="packer-controls" id="packerControls"></div>
+      <div class="packer-footer-cta" id="packerFooterCta"></div>
+    </main>
+
+    <main id="screenPackerResult" class="packer-result" hidden>
+      <div class="result-card" id="packerResultCard"></div>
+    </main>
+  </div>
+
+  <script type="module" src="./packer/packer-app.js"></script>
+</body>
+</html>
